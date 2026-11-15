@@ -6,6 +6,10 @@
     {
       "name": "readable",
       "source": "./plugins/readable"
+    },
+    {
+      "name": "model-viewer",
+      "source": "./plugins/model-viewer"
     }
   ]
 }

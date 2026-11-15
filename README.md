@@ -5,6 +5,7 @@ Plugins for [BB](https://getbb.app), plus a small marketplace that lists them.
 | Plugin | What it does |
 |---|---|
 | [Readable](plugins/readable) | Themes, light/dark mode, column width, font, text size and line height in one panel. |
+| [Model Viewer](plugins/model-viewer) | Opens STL, 3MF and OBJ models in the side panel with orbit, wireframe and dimensions. |
 
 ## Install
 

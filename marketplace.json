@@ -29,6 +29,32 @@
           "tagPrefix": "readable/"
         }
       }
+    },
+    {
+      "id": "model-viewer",
+      "displayName": "Model Viewer",
+      "description": "Opens STL, 3MF and OBJ models in BB's side panel: orbit, zoom, wireframe, and exact dimensions with triangle counts.",
+      "icon": "Box",
+      "tags": [
+        "3d",
+        "stl",
+        "3mf",
+        "obj",
+        "3d-printing",
+        "viewer"
+      ],
+      "author": {
+        "name": "amirmamaghani",
+        "github": "amirmamaghani"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/amirmamaghani/bb-plugins.git",
+          "subdir": "plugins/model-viewer",
+          "range": "^0.1.0",
+          "tagPrefix": "model-viewer/"
+        }
+      }
     }
   ]
 }
