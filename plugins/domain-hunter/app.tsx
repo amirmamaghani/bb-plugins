@@ -176,8 +176,6 @@ function Panel() {
                   onClick={() => rpc.call("setShortlist", { name: i.name, on: false }).then(refresh, () => {})}>★</button>
                 <span className="dh-name">{i.name}</span>
                 <span className="dh-score">{i.score}</span>
-                <span className="dh-free">{freeTlds(i.tlds)}</span>
-                {i.note && <span className="dh-slnote">{i.note}</span>}
               </li>
             ))}
           </ul>
