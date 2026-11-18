@@ -1,0 +1,52 @@
+{
+  "name": "bb-plugin-domain-hunter",
+  "version": "0.1.0",
+  "description": "Checks domain availability in a loop while the LLM proposes candidates from a prompt, and collects the free ones in domains.md.",
+  "license": "MIT",
+  "author": "amirmamaghani",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amirmamaghani/bb-plugins.git",
+    "directory": "plugins/domain-hunter"
+  },
+  "homepage": "https://github.com/amirmamaghani/bb-plugins/tree/main/plugins/domain-hunter",
+  "keywords": [
+    "bb-plugin",
+    "domains",
+    "availability",
+    "rdap",
+    "naming",
+    "whois"
+  ],
+  "type": "module",
+  "engines": {
+    "bb": ">=0.48",
+    "bbPluginSdk": ">=0.6.94"
+  },
+  "bb": {
+    "name": "Domain Hunter",
+    "description": "Checks domain availability in a loop while the LLM proposes candidates from a prompt, and collects the free ones in domains.md.",
+    "branding": {
+      "icon": "Globe"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "bb plugin build"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.94",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "better-sqlite3": "^12.0.0",
+    "cron-parser": "^5.5.0",
+    "hono": "^4.11.9",
+    "typescript": "^5.7.0",
+    "zod": "^4.6.5"
+  }
+}

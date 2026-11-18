@@ -55,6 +55,31 @@
           "tagPrefix": "model-viewer/"
         }
       }
+    },
+    {
+      "id": "domain-hunter",
+      "displayName": "Domain Hunter",
+      "description": "Finds available domains while the agent proposes candidate names: per-TLD required/bonus rules, RDAP + DNS checks, a live panel, and a domains.md shortlist.",
+      "icon": "Globe",
+      "tags": [
+        "domains",
+        "availability",
+        "rdap",
+        "naming",
+        "whois"
+      ],
+      "author": {
+        "name": "amirmamaghani",
+        "github": "amirmamaghani"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/amirmamaghani/bb-plugins.git",
+          "subdir": "plugins/domain-hunter",
+          "range": "^0.1.0",
+          "tagPrefix": "domain-hunter/"
+        }
+      }
     }
   ]
 }

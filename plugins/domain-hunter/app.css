@@ -1,0 +1,32 @@
+.dh-panel{font-size:13px;color:var(--foreground);display:flex;flex-direction:column}
+.dh-head{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.dh-title{font-weight:600;font-size:14px}
+.dh-stat{margin-left:auto;color:var(--muted-foreground)}
+.dh-stat b{color:var(--foreground)}
+.dh-note{color:var(--muted-foreground);font-size:12px;padding:8px 12px}
+.dh-card{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.dh-srow{display:flex;align-items:center;gap:8px}
+.dh-cardname{font-weight:600}
+.dh-dot{width:8px;height:8px;border-radius:50%;background:var(--muted-foreground);flex:none}
+.dh-dot[data-on="true"]{background:#22c55e}
+.dh-prompt{line-height:1.45}
+.dh-rules{color:var(--muted-foreground);font-size:12px}
+.dh-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.dh-btn{padding:3px 8px;border:0;border-radius:5px;background:transparent;color:var(--muted-foreground);font:inherit;cursor:pointer}
+.dh-btn:hover{background:var(--state-hover);color:var(--foreground)}
+.dh-btn:disabled{opacity:.5;cursor:default}
+.dh-primary{color:var(--foreground);font-weight:500}
+.dh-editor{display:flex;flex-direction:column;gap:6px}
+.dh-field{display:block}
+.dh-field span{display:block;color:var(--muted-foreground);font-size:12px;margin-bottom:3px}
+.dh-input{width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid var(--input);border-radius:5px;background:var(--background);color:var(--foreground);font:inherit}
+textarea.dh-input{resize:vertical}
+.dh-empty{color:var(--muted-foreground);text-align:center;padding:20px 8px}
+.dh-tablewrap{max-height:240px;overflow:auto}
+.dh-table{width:100%;border-collapse:collapse}
+.dh-table th{text-align:left;color:var(--muted-foreground);font-weight:500;padding:3px 6px;position:sticky;top:0;background:var(--background)}
+.dh-table td{padding:3px 6px}
+.dh-name{font-weight:500}
+.dh-cell{text-align:center}
+.dh-foot{padding:8px 12px}
+.dh-path{color:var(--muted-foreground);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
