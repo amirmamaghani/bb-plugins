@@ -169,16 +169,22 @@ function Panel() {
       {state.shortlist.length > 0 && (
         <div className="dh-card">
           <div className="dh-srow"><span className="dh-cardname">⭐ Shortlist</span><span className="dh-stat">{state.shortlist.length}</span></div>
-          <ul className="dh-sl">
-            {[...state.shortlist].sort((a, b) => b.score - a.score).map((i) => (
-              <li key={i.name} className="dh-slitem">
-                <button type="button" className="dh-star" data-on title="Remove from shortlist"
-                  onClick={() => rpc.call("setShortlist", { name: i.name, on: false }).then(refresh, () => {})}>★</button>
-                <span className="dh-name">{i.name}</span>
-                <span className="dh-score">{i.score}</span>
-              </li>
-            ))}
-          </ul>
+          <table className="dh-table">
+            <thead><tr><th></th><th>Name</th><th>Score</th><th>Free on</th></tr></thead>
+            <tbody>
+              {[...state.shortlist].sort((a, b) => b.score - a.score).map((i) => (
+                <tr key={i.name}>
+                  <td className="dh-cell">
+                    <button type="button" className="dh-star" data-on title="Remove from shortlist"
+                      onClick={() => rpc.call("setShortlist", { name: i.name, on: false }).then(refresh, () => {})}>★</button>
+                  </td>
+                  <td className="dh-name">{i.name}</td>
+                  <td className="dh-cell dh-score">{i.score}</td>
+                  <td className="dh-free">{freeTlds(i.tlds)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
