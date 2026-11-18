@@ -23,7 +23,8 @@ type Hunt = {
   running: boolean;
   createdAt: number;
 };
-type Hit = { name: string; tlds: Record<string, Status>; at: number };
+type Hit = { name: string; tlds: Record<string, Status>; at: number; score: number; shortlisted: boolean };
+type ShortlistItem = { name: string; huntId: string | null; tlds: Record<string, Status>; score: number; note: string | null; addedAt: number };
 
 const DEFAULT_HUNT = {
   label: "Male names (.sk + .cz)",
@@ -47,7 +48,23 @@ const huntInputSchema = z
 
 const statusSchema = z.enum(["free", "taken", "unknown"]);
 const hitSchema = z
-  .object({ name: z.string(), tlds: z.record(z.string(), statusSchema), at: z.number() })
+  .object({
+    name: z.string(),
+    tlds: z.record(z.string(), statusSchema),
+    at: z.number(),
+    score: z.number(),
+    shortlisted: z.boolean(),
+  })
+  .strict();
+const shortlistItemSchema = z
+  .object({
+    name: z.string(),
+    huntId: z.string().nullable(),
+    tlds: z.record(z.string(), statusSchema),
+    score: z.number(),
+    note: z.string().nullable(),
+    addedAt: z.number(),
+  })
   .strict();
 const huntSchema = z
   .object({
@@ -67,7 +84,17 @@ const huntSchema = z
 export const rpcContract = defineRpcContract({
   state: {
     input: z.null(),
-    output: z.object({ hunts: z.array(huntSchema), targetPath: z.string().nullable() }).strict(),
+    output: z
+      .object({
+        hunts: z.array(huntSchema),
+        shortlist: z.array(shortlistItemSchema),
+        targetPath: z.string().nullable(),
+      })
+      .strict(),
+  },
+  setShortlist: {
+    input: z.object({ name: z.string(), huntId: z.string().nullable().optional(), on: z.boolean(), note: z.string().optional() }).strict(),
+    output: z.object({ ok: z.boolean() }).strict(),
   },
   createHunt: { input: huntInputSchema, output: z.object({ id: z.string() }).strict() },
   updateHunt: {
@@ -86,6 +113,8 @@ function normalizeName(raw: string): string | null {
   const n = raw.trim().toLowerCase();
   return /^[a-z][a-z0-9-]{0,62}$/.test(n) ? n : null;
 }
+const splitTlds = (s: string) =>
+  s.split(/[,\s]+/).map((t) => t.trim().toLowerCase().replace(/^\./, "")).filter(Boolean);
 
 async function rdap(domain: string, signal: AbortSignal): Promise<Status> {
   try {
@@ -115,21 +144,59 @@ async function available(domain: string, signal: AbortSignal): Promise<Status> {
   return r === "unknown" ? dohNs(domain, signal) : r;
 }
 
+// Brandability score 0-100 from common domain-naming heuristics: length (short is better),
+// no hyphens/digits, pronounceability (vowel balance, no long consonant clusters), and a bonus when
+// the .com is free. A transparent heuristic for ranking — not a market appraisal.
+function scoreName(name: string, tlds: Record<string, Status>): number {
+  let s = 70;
+  const len = name.length;
+  if (len <= 3) s += 6;
+  else if (len <= 6) s += 20;
+  else if (len <= 9) s += 10;
+  else if (len <= 12) s -= 5;
+  else s -= 20;
+  if (/\d/.test(name)) s -= 25;
+  if (name.includes("-")) s -= 25;
+  const vowels = (name.match(/[aeiouy]/g) ?? []).length;
+  const ratio = len ? vowels / len : 0;
+  if (ratio >= 0.3 && ratio <= 0.6) s += 8;
+  else if (ratio < 0.2 || ratio > 0.7) s -= 10;
+  const clusters = name.match(/[bcdfghjklmnpqrstvwxz]{4,}/g);
+  if (clusters) s -= clusters.length * 8;
+  if (/(.)\1\1/.test(name)) s -= 8;
+  if (tlds.com === "free") s += 12;
+  return Math.max(0, Math.min(100, Math.round(s)));
+}
+
+const cell = (s: Status | undefined) => (s === "free" ? "✅" : s === "taken" ? "❌" : "—");
+const freeTlds = (tlds: Record<string, Status>) =>
+  Object.entries(tlds).filter(([, v]) => v === "free").map(([k]) => "." + k).join(" ") || "—";
+
 function huntSection(hunt: Hunt, hits: Hit[]): string {
   const cols = [...hunt.requiredTlds, ...hunt.bonusTlds];
-  const cell = (s: Status | undefined) => (s === "free" ? "✅" : s === "taken" ? "❌" : "—");
-  const rows = hits.map((h) => `| ${h.name} | ${cols.map((t) => cell(h.tlds[t])).join(" | ")} |`);
+  const rows = hits.map(
+    (h) => `| ${h.shortlisted ? "⭐ " : ""}${h.name} | ${h.score} | ${cols.map((t) => cell(h.tlds[t])).join(" | ")} |`,
+  );
   return [
     `## ${hunt.label}`,
     "",
     `_${hunt.prompt}_`,
-    `_Required (all free): ${hunt.requiredTlds.map((t) => "." + t).join(" ")} · Bonus: ${hunt.bonusTlds.map((t) => "." + t).join(" ") || "none"} · ${hits.length} found_`,
+    `_Required (all free): ${hunt.requiredTlds.map((t) => "." + t).join(" ")} · Bonus: ${hunt.bonusTlds.map((t) => "." + t).join(" ") || "none"} · ${hits.length} found · ranked by brandability score_`,
     "",
-    `| Name | ${cols.map((t) => `.${t}`).join(" | ")} |`,
-    `|${" --- |".repeat(cols.length + 1)}`,
+    `| Name | Score | ${cols.map((t) => `.${t}`).join(" | ")} |`,
+    `|${" --- |".repeat(cols.length + 2)}`,
     ...rows,
     "",
   ].join("\n");
+}
+
+function shortlistSection(items: ShortlistItem[]): string {
+  if (items.length === 0) return "";
+  const rows = items
+    .slice()
+    .sort((a, b) => b.score - a.score)
+    .map((i) => `| ${i.name} | ${i.score} | ${freeTlds(i.tlds)} | ${i.note ?? ""} |`);
+  return ["## ⭐ Shortlist", "", "| Name | Score | Free on | Note |", "| --- | --- | --- | --- |", ...rows, ""].join("\n");
 }
 
 export default async function plugin(bb: BbPluginApi) {
@@ -150,6 +217,9 @@ export default async function plugin(bb: BbPluginApi) {
     `CREATE TABLE hunts (
       id TEXT PRIMARY KEY, label TEXT NOT NULL, prompt TEXT NOT NULL,
       required TEXT NOT NULL, bonus TEXT NOT NULL, running INTEGER NOT NULL, created_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE shortlist (
+      name TEXT PRIMARY KEY, hunt_id TEXT, tlds TEXT NOT NULL, note TEXT, added_at INTEGER NOT NULL
     )`,
   ]);
 
@@ -172,6 +242,13 @@ export default async function plugin(bb: BbPluginApi) {
     hits: db.prepare(
       "SELECT name, tlds, checked_at FROM names WHERE hunt_id = ? AND qualified = 1 ORDER BY checked_at ASC",
     ),
+    nameAny: db.prepare("SELECT tlds, hunt_id FROM names WHERE name = ? ORDER BY checked_at DESC LIMIT 1"),
+    shortlistAll: db.prepare("SELECT name, hunt_id, tlds, note, added_at FROM shortlist ORDER BY added_at DESC"),
+    shortlistNames: db.prepare("SELECT name FROM shortlist"),
+    shortlistSet: db.prepare(
+      "INSERT OR REPLACE INTO shortlist (name, hunt_id, tlds, note, added_at) VALUES (?, ?, ?, ?, ?)",
+    ),
+    shortlistDel: db.prepare("DELETE FROM shortlist WHERE name = ?"),
   };
 
   const rowToHunt = (r: any): Hunt => ({
@@ -188,12 +265,36 @@ export default async function plugin(bb: BbPluginApi) {
     const r = q.hunt.get(id);
     return r ? rowToHunt(r) : null;
   };
-  const hitsOf = (id: string): Hit[] =>
-    (q.hits.all(id) as { name: string; tlds: string; checked_at: number }[]).map((r) => ({
-      name: r.name,
-      tlds: JSON.parse(r.tlds),
-      at: r.checked_at,
-    }));
+  const shortlistSet = (): Set<string> =>
+    new Set((q.shortlistNames.all() as { name: string }[]).map((r) => r.name));
+  const hitsOf = (id: string): Hit[] => {
+    const starred = shortlistSet();
+    return (q.hits.all(id) as { name: string; tlds: string; checked_at: number }[])
+      .map((r) => {
+        const tlds = JSON.parse(r.tlds) as Record<string, Status>;
+        return { name: r.name, tlds, at: r.checked_at, score: scoreName(r.name, tlds), shortlisted: starred.has(r.name) };
+      })
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  };
+  const listShortlist = (): ShortlistItem[] =>
+    (q.shortlistAll.all() as { name: string; hunt_id: string | null; tlds: string; note: string | null; added_at: number }[]).map(
+      (r) => {
+        const tlds = JSON.parse(r.tlds) as Record<string, Status>;
+        return { name: r.name, huntId: r.hunt_id, tlds, score: scoreName(r.name, tlds), note: r.note, addedAt: r.added_at };
+      },
+    );
+  // Add/remove a name on the shortlist; snapshots its TLD results from whatever hunt last checked it.
+  const setShortlist = (name: string, on: boolean, huntId?: string | null, note?: string): boolean => {
+    const n = normalizeName(name);
+    if (!n) return false;
+    if (!on) {
+      q.shortlistDel.run(n);
+      return true;
+    }
+    const row = q.nameAny.get(n) as { tlds: string; hunt_id: string } | undefined;
+    q.shortlistSet.run(n, huntId ?? row?.hunt_id ?? null, row?.tlds ?? "{}", note ?? null, Date.now());
+    return true;
+  };
   const countsOf = (id: string) => ({
     checked: (q.checked.get(id) as { n: number }).n,
     found: (q.found.get(id) as { n: number }).n,
@@ -234,11 +335,9 @@ export default async function plugin(bb: BbPluginApi) {
     const target = await resolveTarget(threadId);
     if (!target) return null;
     const hunts = listHunts();
-    const body =
-      hunts.length === 0
-        ? "_No hunts yet._\n"
-        : hunts.map((h) => huntSection(h, hitsOf(h.id))).join("\n");
-    const content = `# Available domains\n\n_Updated ${new Date().toISOString()} · ✅ free · ❌ taken · — unknown_\n\n${body}`;
+    const sections = [shortlistSection(listShortlist())].filter(Boolean);
+    sections.push(hunts.length === 0 ? "_No hunts yet._\n" : hunts.map((h) => huntSection(h, hitsOf(h.id))).join("\n"));
+    const content = `# Available domains\n\n_Updated ${new Date().toISOString()} · ✅ free · ❌ taken · — unknown · Score = brandability 0-100_\n\n${sections.join("\n")}`;
     try {
       await bb.sdk.files.write({ path: target.path, rootPath: target.rootPath, content });
     } catch (e) {
@@ -293,8 +392,15 @@ export default async function plugin(bb: BbPluginApi) {
       const target = await resolveTarget(undefined);
       return {
         hunts: listHunts().map((h) => ({ ...h, ...countsOf(h.id), hits: hitsOf(h.id) })),
+        shortlist: listShortlist(),
         targetPath: target?.path ?? null,
       };
+    },
+    async setShortlist({ name, huntId, on, note }) {
+      setShortlist(name, on, huntId, note);
+      await writeMarkdown(undefined);
+      bb.realtime.publish("update", { at: Date.now() });
+      return { ok: true };
     },
     async createHunt(input) {
       const id = randomUUID();
@@ -357,19 +463,56 @@ export default async function plugin(bb: BbPluginApi) {
       const r = await runCheck(targetId, names, threadId, signal);
       if ("error" in r) return `${r.error}\n\nHunts:\n${huntSummary()}`;
       const fmt = (t: Record<string, Status>) => Object.entries(t).map(([k, v]) => `.${k} ${v}`).join(", ");
-      const qualified = r.results.filter((x) => x.outcome === "qualified");
+      const qualified = r.results
+        .filter((x) => x.outcome === "qualified")
+        .map((x) => ({ ...x, score: scoreName(x.name, x.tlds) }))
+        .sort((a, b) => b.score - a.score);
       const repeats = r.results.filter((x) => x.outcome === "repeat").map((x) => x.name);
       const lines = [
-        `Hunt "${r.hunt.label}" [${r.hunt.id}]: ${qualified.length} qualifying this batch (total ${r.found} found / ${r.checked} checked).`,
-        ...qualified.map((x) => `  ✓ ${x.name} — ${fmt(x.tlds)}`),
+        `Hunt "${r.hunt.label}" [${r.hunt.id}]: ${qualified.length} qualifying this batch (total ${r.found} found / ${r.checked} checked). Ranked by brandability score 0-100.`,
+        ...qualified.map((x) => `  ✓ ${x.name} (score ${x.score}) — ${fmt(x.tlds)}`),
         repeats.length ? `Already seen (skip): ${repeats.join(", ")}` : "",
         r.path ? `domains.md: ${r.path}` : "No workspace resolved; results kept in the plugin only.",
         r.hunt.running ? "This hunt is running — generate more NEW names for it and call again." : "This hunt is stopped.",
+        "To add favourites to the shortlist when the user asks, use the domain_shortlist tool.",
         "",
         "All hunts:",
         huntSummary(),
       ].filter(Boolean);
       return lines.join("\n");
+    },
+  });
+
+  bb.agents.registerTool({
+    name: "domain_shortlist",
+    description:
+      "Manage the user's domain shortlist — the curated favourites the user picks by talking to you. " +
+      "When the user says to add or remove names (e.g. \"add borivoj and hodislav to the shortlist\"), call this with " +
+      "`add` and/or `remove` (bare names, no TLD). An optional `note` is attached to the added names. " +
+      "Call with no arguments to read the current shortlist. The shortlist and its brandability scores appear in the " +
+      "Domains panel and at the top of domains.md.",
+    presentation: { label: { pending: "Updating shortlist", completed: "Updated shortlist" } },
+    parameters: z.object({
+      add: z.array(z.string()).max(50).optional().describe("Names to add to the shortlist."),
+      remove: z.array(z.string()).max(50).optional().describe("Names to remove from the shortlist."),
+      note: z.string().max(200).optional().describe("Optional note attached to the added names."),
+    }),
+    async execute({ add, remove, note }) {
+      (add ?? []).forEach((n) => setShortlist(n, true, undefined, note));
+      (remove ?? []).forEach((n) => setShortlist(n, false));
+      if ((add && add.length) || (remove && remove.length)) {
+        await writeMarkdown(undefined);
+        bb.realtime.publish("update", { at: Date.now() });
+      }
+      const items = listShortlist();
+      if (items.length === 0) return "Shortlist is empty.";
+      return [
+        `Shortlist (${items.length}), by score:`,
+        ...items
+          .slice()
+          .sort((a, b) => b.score - a.score)
+          .map((i) => `  ⭐ ${i.name} (score ${i.score}) — free on ${freeTlds(i.tlds)}${i.note ? ` — ${i.note}` : ""}`),
+      ].join("\n");
     },
   });
 
@@ -385,6 +528,47 @@ export default async function plugin(bb: BbPluginApi) {
       name: "domains",
       summary: "Domain Hunter: status and control of parallel domain hunts.",
       commands: {
+        add: cliCommand({
+          summary: "Create a new hunt.",
+          options: {
+            label: { type: "string", required: true, description: "Hunt name" },
+            prompt: { type: "string", required: true, description: "What the LLM should generate" },
+            required: { type: "string", default: "sk,cz", description: "Required TLDs (comma-separated, all must be free)" },
+            bonus: { type: "string", default: "com,ai", description: "Bonus TLDs (comma-separated)" },
+          },
+          async run(input) {
+            const req = splitTlds(input.options.required);
+            if (!input.options.label.trim() || !input.options.prompt.trim() || req.length === 0)
+              return { exitCode: 1, stderr: "label, prompt and at least one required TLD are needed" };
+            const id = randomUUID();
+            q.insertHunt.run(id, input.options.label.trim(), input.options.prompt.trim(), JSON.stringify(req), JSON.stringify(splitTlds(input.options.bonus)), 0, Date.now());
+            bb.realtime.publish("update", { at: Date.now() });
+            return { exitCode: 0, stdout: id };
+          },
+        }),
+        rm: cliCommand({
+          summary: "Delete a hunt by id.",
+          positionals: [{ name: "id", description: "Hunt id", required: true }],
+          async run(input) {
+            q.deleteNames.run(input.positionals.id);
+            q.deleteHunt.run(input.positionals.id);
+            await writeMarkdown(undefined);
+            bb.realtime.publish("update", { at: Date.now() });
+            return { exitCode: 0, stdout: "deleted" };
+          },
+        }),
+        shortlist: cliCommand({
+          summary: "List the shortlisted domains by score.",
+          async run() {
+            const items = listShortlist().sort((a, b) => b.score - a.score);
+            return {
+              exitCode: 0,
+              stdout: items.length
+                ? items.map((i) => `⭐ ${i.name} (score ${i.score}) — free on ${freeTlds(i.tlds)}${i.note ? ` — ${i.note}` : ""}`).join("\n")
+                : "shortlist is empty",
+            };
+          },
+        }),
         status: cliCommand({
           summary: "List every hunt with its prompt and how many domains it found.",
           async run() {

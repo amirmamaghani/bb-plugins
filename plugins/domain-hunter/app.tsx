@@ -6,7 +6,8 @@ import type { rpcContract } from "./server";
 import "./app.css";
 
 type Status = "free" | "taken" | "unknown";
-type Hit = { name: string; tlds: Record<string, Status>; at: number };
+type Hit = { name: string; tlds: Record<string, Status>; at: number; score: number; shortlisted: boolean };
+type ShortlistItem = { name: string; huntId: string | null; tlds: Record<string, Status>; score: number; note: string | null; addedAt: number };
 type Hunt = {
   id: string;
   label: string;
@@ -19,7 +20,9 @@ type Hunt = {
   checked: number;
   hits: Hit[];
 };
-type State = { hunts: Hunt[]; targetPath: string | null };
+type State = { hunts: Hunt[]; shortlist: ShortlistItem[]; targetPath: string | null };
+const freeTlds = (tlds: Record<string, Status>) =>
+  Object.entries(tlds).filter(([, v]) => v === "free").map(([k]) => "." + k).join(" ") || "—";
 type Draft = { label: string; prompt: string; required: string; bonus: string };
 
 const CELL: Record<Status, string> = { free: "✅", taken: "❌", unknown: "—" };
@@ -100,11 +103,19 @@ function HuntCard({ hunt, onChange }: { hunt: Hunt; onChange: () => void }) {
       {hunt.hits.length > 0 && (
         <div className="dh-tablewrap">
           <table className="dh-table">
-            <thead><tr><th>Name</th>{cols.map((t) => <th key={t}>.{t}</th>)}</tr></thead>
+            <thead><tr><th></th><th>Name</th><th>Score</th>{cols.map((t) => <th key={t}>.{t}</th>)}</tr></thead>
             <tbody>
-              {[...hunt.hits].reverse().map((h) => (
-                <tr key={h.name}>
+              {hunt.hits.map((h) => (
+                <tr key={h.name} className="dh-hitrow" data-star={h.shortlisted || undefined}>
+                  <td className="dh-cell">
+                    <button type="button" className="dh-star" data-on={h.shortlisted}
+                      title={h.shortlisted ? "Remove from shortlist" : "Add to shortlist"}
+                      onClick={() => call(rpc.call("setShortlist", { name: h.name, huntId: hunt.id, on: !h.shortlisted }))}>
+                      {h.shortlisted ? "★" : "☆"}
+                    </button>
+                  </td>
                   <td className="dh-name">{h.name}</td>
+                  <td className="dh-cell dh-score">{h.score}</td>
                   {cols.map((t) => <td key={t} className="dh-cell">{CELL[h.tlds[t] ?? "unknown"]}</td>)}
                 </tr>
               ))}
@@ -152,6 +163,24 @@ function Panel() {
             }
             onCancel={() => setAdding(false)}
           />
+        </div>
+      )}
+
+      {state.shortlist.length > 0 && (
+        <div className="dh-card">
+          <div className="dh-srow"><span className="dh-cardname">⭐ Shortlist</span><span className="dh-stat">{state.shortlist.length}</span></div>
+          <ul className="dh-sl">
+            {[...state.shortlist].sort((a, b) => b.score - a.score).map((i) => (
+              <li key={i.name} className="dh-slitem">
+                <button type="button" className="dh-star" data-on title="Remove from shortlist"
+                  onClick={() => rpc.call("setShortlist", { name: i.name, on: false }).then(refresh, () => {})}>★</button>
+                <span className="dh-name">{i.name}</span>
+                <span className="dh-score">{i.score}</span>
+                <span className="dh-free">{freeTlds(i.tlds)}</span>
+                {i.note && <span className="dh-slnote">{i.note}</span>}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

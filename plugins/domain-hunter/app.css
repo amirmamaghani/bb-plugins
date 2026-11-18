@@ -28,5 +28,17 @@ textarea.dh-input{resize:vertical}
 .dh-table td{padding:3px 6px}
 .dh-name{font-weight:500}
 .dh-cell{text-align:center}
+.dh-score{font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
+.dh-free{color:var(--muted-foreground);font-size:12px}
+.dh-star{border:0;background:transparent;cursor:pointer;color:var(--muted-foreground);font-size:14px;line-height:1;padding:0}
+.dh-star[data-on]{color:#f59e0b}
+.dh-star:hover{color:#f59e0b}
+.dh-hitrow[data-star] td{background:color-mix(in srgb,#f59e0b 14%,transparent)}
+.dh-hitrow[data-star] .dh-name{color:#f59e0b;font-weight:600}
+.dh-sl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.dh-slitem{display:flex;align-items:baseline;gap:8px;padding:4px 0;border-top:1px solid var(--border);flex-wrap:wrap}
+.dh-slitem:first-child{border-top:0}
+.dh-slitem .dh-score{min-width:1.8em;text-align:right}
+.dh-slnote{flex-basis:100%;color:var(--muted-foreground);font-size:11px;padding-left:22px}
 .dh-foot{padding:8px 12px}
 .dh-path{color:var(--muted-foreground);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}

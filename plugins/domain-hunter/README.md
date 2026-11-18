@@ -9,8 +9,13 @@ The LLM generates names that fit a prompt (for this project: single-word male fi
   decides which are free and tells the agent which to skip, so it keeps proposing new ones.
 - **Per-TLD rules** — every *required* TLD must be free for a name to qualify (e.g. `albert.sk`
   **and** `albert.cz`). *Bonus* TLDs (e.g. `.com`, `.ai`) are checked and recorded, never required.
-- **domains.md** — rebuilt on every batch in the thread's workspace root, newest last, with a
-  ✅/❌ grid per TLD.
+- **Ranking** — every found name gets a brandability score (0–100) from length, hyphens/digits,
+  pronounceability and .com availability; results are ranked by it. A transparent heuristic, not a
+  market appraisal.
+- **Shortlist** — a curated, cross-hunt favourites list you build by talking to the agent ("add
+  borivoj to the shortlist", via the `domain_shortlist` tool) or with the ⭐ toggle in the panel.
+- **domains.md** — rebuilt on every change in the thread's workspace root: a ⭐ Shortlist section on
+  top, then one scored ✅/❌ table per hunt.
 - **Panel** — a "Domains" panel in the sidebar: start/stop, edit the prompt and TLD rules, and
   watch free domains land live.
 - **Reusable** — change the prompt and TLDs for a different product; nothing name-specific is
