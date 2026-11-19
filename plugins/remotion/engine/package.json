@@ -1,0 +1,24 @@
+{
+  "name": "bb-remotion-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Remotion engine used by the bb remotion plugin (copied here by `bb remotion setup`).",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {},
+  "dependencies": {
+    "@remotion/bundler": "4.0.539",
+    "@remotion/cli": "4.0.539",
+    "@remotion/google-fonts": "4.0.539",
+    "@remotion/renderer": "4.0.539",
+    "react": "^19",
+    "react-dom": "^19",
+    "remotion": "4.0.539",
+    "zod": "^4",
+    "@remotion/transitions": "4.0.539",
+    "@remotion/shapes": "4.0.539",
+    "@remotion/noise": "4.0.539",
+    "@remotion/layout-utils": "4.0.539",
+    "@remotion/motion-blur": "4.0.539"
+  }
+}

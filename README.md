@@ -7,6 +7,9 @@ Plugins for [BB](https://getbb.app), plus a small marketplace that lists them.
 | [Readable](plugins/readable) | Themes, light/dark mode, column width, font, text size and line height in one panel. |
 | [Model Viewer](plugins/model-viewer) | Opens STL, 3MF and OBJ models in the side panel with orbit, wireframe and dimensions. |
 | [Domain Hunter](plugins/domain-hunter) | Finds available domains while the agent proposes names: per-TLD required/bonus rules, a live panel, and a domains.md shortlist. |
+| [Social Video Downloader](plugins/social-video-downloader) | Downloads videos, reels and photos from Instagram, TikTok, YouTube and X for agents, anonymously where possible. |
+| [Higgsfield Generate](plugins/higgsfield-generate) | Lets agents generate images and videos with Higgsfield, with a price check, credit limits and a spend ledger. |
+| [Remotion](plugins/remotion) | Lets agents create and render Remotion video projects, with Remotion Studio on loopback. |
 
 ## Install
 

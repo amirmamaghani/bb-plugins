@@ -80,6 +80,82 @@
           "tagPrefix": "domain-hunter/"
         }
       }
+    },
+    {
+      "id": "social-video-downloader",
+      "displayName": "Social Video Downloader",
+      "description": "Downloads videos, reels and photos from Instagram, TikTok, YouTube and X, anonymously where possible, for agents and for you.",
+      "icon": "Download",
+      "tags": [
+        "video",
+        "download",
+        "instagram",
+        "tiktok",
+        "youtube",
+        "yt-dlp"
+      ],
+      "author": {
+        "name": "amirmamaghani",
+        "github": "amirmamaghani"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/amirmamaghani/bb-plugins.git",
+          "subdir": "plugins/social-video-downloader",
+          "range": "^0.1.0",
+          "tagPrefix": "social-video-downloader/"
+        }
+      }
+    },
+    {
+      "id": "higgsfield-generate",
+      "displayName": "Higgsfield Generate",
+      "description": "Lets agents generate images and videos with Higgsfield, with a price check, per-call and daily credit limits and a spend ledger.",
+      "icon": "Sparkles",
+      "tags": [
+        "higgsfield",
+        "image-generation",
+        "video-generation",
+        "ai",
+        "credits"
+      ],
+      "author": {
+        "name": "amirmamaghani",
+        "github": "amirmamaghani"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/amirmamaghani/bb-plugins.git",
+          "subdir": "plugins/higgsfield-generate",
+          "range": "^0.1.0",
+          "tagPrefix": "higgsfield-generate/"
+        }
+      }
+    },
+    {
+      "id": "remotion",
+      "displayName": "Remotion",
+      "description": "Lets agents create and render Remotion video projects to MP4 or PNG, with Remotion Studio on loopback to adjust them by hand.",
+      "icon": "Film",
+      "tags": [
+        "remotion",
+        "video",
+        "render",
+        "react",
+        "studio"
+      ],
+      "author": {
+        "name": "amirmamaghani",
+        "github": "amirmamaghani"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/amirmamaghani/bb-plugins.git",
+          "subdir": "plugins/remotion",
+          "range": "^0.1.0",
+          "tagPrefix": "remotion/"
+        }
+      }
     }
   ]
 }

@@ -1,0 +1,54 @@
+{
+  "name": "bb-plugin-higgsfield-generate",
+  "version": "0.1.0",
+  "description": "Lets agents generate images and videos with Higgsfield, with a price check, per-call and daily credit limits and a spend ledger.",
+  "license": "MIT",
+  "author": "amirmamaghani",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amirmamaghani/bb-plugins.git",
+    "directory": "plugins/higgsfield-generate"
+  },
+  "homepage": "https://github.com/amirmamaghani/bb-plugins/tree/main/plugins/higgsfield-generate",
+  "keywords": [
+    "bb-plugin",
+    "higgsfield",
+    "image-generation",
+    "video-generation",
+    "ai",
+    "credits"
+  ],
+  "type": "module",
+  "engines": {
+    "bb": ">=0.48",
+    "bbPluginSdk": ">=0.6.94"
+  },
+  "bb": {
+    "name": "Higgsfield Generate",
+    "description": "Lets agents generate images and videos with Higgsfield, with a price check, per-call and daily credit limits and a spend ledger.",
+    "branding": {
+      "icon": "Sparkles"
+    },
+    "server": "./server.ts",
+    "skills": [
+      "skills"
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "bb plugin build"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.94",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "better-sqlite3": "^12.0.0",
+    "hono": "^4.11.9",
+    "typescript": "^5.7.0"
+  }
+}
