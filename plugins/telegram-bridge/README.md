@@ -30,6 +30,10 @@ While the agent works on a request from Telegram, the chat shows “typing…”
 
 A person who can give a task can make an agent run commands on your machine. List only people you would give that.
 
+## Other bots
+
+Telegram lets two bots in a group talk if at least one has **Bot-to-Bot Communication Mode** enabled in @BotFather, and the message is a command (`/something@otherbot`) or a reply to the other bot. A plain mention is not delivered ([Telegram docs](https://core.telegram.org/api/bots/bot-to-bot)). The bridge can send such a command, but it ignores messages from bots, so their answers do not reach a thread.
+
 ## Protection
 
 - **Rules** (a setting) are attached to everything Telegram sends into a thread. A model may not follow them perfectly.

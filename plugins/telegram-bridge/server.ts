@@ -32,7 +32,14 @@ Z BB vlákna stačí napísať agentovi:
 - „spýtaj sa Romana na Telegrame, čo nejde“
 - „pripoj toto vlákno na Telegram“
 
-Úlohy zadáva len majiteľ a povolené účty.`;
+Úlohy zadáva len majiteľ a povolené účty.
+
+**Bot-to-Bot Communication Mode**
+Aby sa v skupine rozprávali dvaja boti:
+1. v @BotFather zapni *Bot-to-Bot Communication Mode* aspoň jednému z nich
+2. jeden bot osloví druhého príkazom \`/niečo@druhybot\` alebo Reply na jeho správu (obyčajné označenie nestačí)
+
+Zatiaľ viem iným botom len písať. Ich odpovede nespracúvam.`;
 const TICK = 4_000; // "typing…" lasts 5 s, and this keeps edits well under Telegram's rate limit
 
 const sleep = (ms: number, signal: AbortSignal) =>
