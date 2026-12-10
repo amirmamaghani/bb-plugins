@@ -6,3 +6,4 @@
 - Typing indicator while the agent works, with its reply streamed into one message that the final result replaces.
 - A chat's tasks continue one thread; `/new` starts another, and `bb telegram-bridge connect` attaches an existing thread.
 - Fixed streaming, which asked bb for more events than it returns.
+- Markdown is rendered in Telegram: bold, italics, headings, lists, links, quotes, code blocks, and tables as aligned text.

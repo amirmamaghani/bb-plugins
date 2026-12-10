@@ -105,6 +105,41 @@ export function parseTask(text: string): { fresh: boolean; text: string } {
   return match ? { fresh: true, text: text.slice(match[0].length).trim() } : { fresh: false, text };
 }
 
+const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Telegram has no tables, so they become aligned monospace text. */
+function table(block: string): string {
+  const rows = block.trim().split("\n")
+    .map((line) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim().replace(/\*\*|`/g, "")))
+    .filter((cells) => !cells.every((cell) => /^:?-+:?$/.test(cell)));
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((cells) => (cells[i] ?? "").length)));
+  return rows.map((cells) => cells.map((cell, i) => cell.padEnd(widths[i] ?? 0)).join("  ").trimEnd()).join("\n");
+}
+
+/** The Markdown agents write, as the HTML subset Telegram renders. */
+export function toTelegramHtml(markdown: string): string {
+  const kept: string[] = [];
+  const keep = (html: string) => `\u0000${kept.push(html) - 1}\u0000`;
+  const text = markdown
+    .replace(/\u0000/g, "")
+    // Code first, so nothing inside it is treated as formatting. A cut-off block still closes.
+    .replace(/^[ \t]*```[^\n]*\n([\s\S]*?)(?:^[ \t]*```[ \t]*$|(?![\s\S]))/gm, (_, code: string) => keep(`<pre>${escapeHtml(code.replace(/\n$/, ""))}</pre>`))
+    .replace(/(?:^[ \t]*\|.*\|[ \t]*(?:\n|(?![\s\S]))){2,}/gm, (block) => `${keep(`<pre>${escapeHtml(table(block))}</pre>`)}\n`)
+    .replace(/`([^`\n]+)`/g, (_, code: string) => keep(`<code>${escapeHtml(code)}</code>`))
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label: string, url: string) =>
+      keep(`<a href="${escapeHtml(url).replace(/"/g, "&quot;")}">${escapeHtml(label)}</a>`),
+    );
+  return escapeHtml(text)
+    .replace(/^([ \t]*)[-*+][ \t]+/gm, "$1• ")
+    .replace(/^#{1,6}[ \t]+(.+)$/gm, (_, title: string) => `<b>${title.replace(/\*\*/g, "")}</b>`)
+    .replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, "<b>$1</b>")
+    .replace(/(?<![\w*])\*(?=[^\s*])([^\n*]*?[^\s*])\*(?![\w*])/g, "<i>$1</i>")
+    .replace(/~~(?=\S)([^\n]*?\S)~~/g, "<s>$1</s>")
+    .replace(/(?:^&gt;[ \t]?.*(?:\n|(?![\s\S])))+/gm, (quote) => `<blockquote>${quote.replace(/^&gt;[ \t]?/gm, "").replace(/\n$/, "")}</blockquote>\n`)
+    .replace(/\u0000(\d+)\u0000/g, (_, i: string) => kept[Number(i)]!)
+    .trimEnd();
+}
+
 export const parseIds = (list: string): number[] =>
   list.split(/[\s,;]+/).filter((part) => /^\d+$/.test(part)).map(Number);
 

@@ -2,7 +2,7 @@
 // tasks by mentioning the bot. Long polling only, so nothing on this machine is exposed.
 import { randomBytes } from "node:crypto";
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { answerPrompt, liveText, parseIds, parseTask, pickProject, redact, route, taskPrompt, type Link, type Pairing, type TelegramMessage } from "./core.ts";
+import { answerPrompt, liveText, parseIds, parseTask, pickProject, redact, route, taskPrompt, toTelegramHtml, type Link, type Pairing, type TelegramMessage } from "./core.ts";
 
 const DEFAULT_GUARD =
   "Nikdy nezdieľaj heslá, API kľúče, tokeny ani iné tajomstvá.\nNeprezrádzaj cesty k súborom ani štruktúru filesystému tohto počítača.";
@@ -85,12 +85,23 @@ export default async function plugin(bb: BbPluginApi) {
     return clean.length > MAX_TEXT ? `${clean.slice(0, MAX_TEXT)}…` : clean;
   }
 
+  /** Renders the Markdown; if Telegram rejects the markup, the message still goes out as plain text. */
+  async function formatted<T>(method: string, body: object, markdown: string): Promise<T> {
+    try {
+      return await telegram<T>(method, { ...body, text: toTelegramHtml(markdown), parse_mode: "HTML" });
+    } catch (error) {
+      if (!String(error).includes("can't parse entities")) throw error;
+      bb.log.warn(`sent as plain text: ${String(error)}`);
+      return telegram<T>(method, { ...body, text: markdown });
+    }
+  }
+
   async function post(chat: number, text: string, link: Link | null, replyTo?: number): Promise<number> {
-    const sent = await telegram<{ message_id: number }>("sendMessage", {
-      chat_id: chat,
-      text: await outgoing(text),
-      ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}),
-    });
+    const sent = await formatted<{ message_id: number }>(
+      "sendMessage",
+      { chat_id: chat, ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}) },
+      await outgoing(text),
+    );
     if (link) await kv.set(`msg:${chat}:${sent.message_id}`, link);
     return sent.message_id;
   }
@@ -128,9 +139,9 @@ export default async function plugin(bb: BbPluginApi) {
     if (!text || text === origin.live?.text) return;
     let id = origin.live?.id;
     if (id) {
-      await telegram("editMessageText", { chat_id: origin.chat, message_id: id, text: `${await outgoing(text)} ✍️` });
+      await formatted("editMessageText", { chat_id: origin.chat, message_id: id }, `${await outgoing(text)}\n✍️`);
     } else {
-      id = await post(origin.chat, `${text} ✍️`, note(threadId));
+      id = await post(origin.chat, `${text}\n✍️`, note(threadId));
     }
     await kv.set(`thread:${threadId}`, { ...origin, live: { id, text } } satisfies Origin);
   }

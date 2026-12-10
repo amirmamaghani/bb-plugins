@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerPrompt, liveText, parseIds, parseTask, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
+import { answerPrompt, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
 
 const pairing = { chatId: -100, owners: [1] };
 const msg = (from: number, text: string, extra: Partial<TelegramMessage> = {}): TelegramMessage => ({
@@ -78,6 +78,18 @@ test("/new asks for a fresh thread, also in private", () => {
   assert.deepEqual(parseTask("oprav /new login"), { fresh: false, text: "oprav /new login" });
   assert.equal(parseTask("/newsletter").fresh, false);
   assert.equal(route(msg(1, "/new x", { chat: { id: 1, type: "private" } }), pairing, "bbbot", null).kind, "task");
+});
+
+test("markdown becomes Telegram HTML", () => {
+  assert.equal(
+    toTelegramHtml("## Hotovo\n\n- **tučné** a *šikmé*, `a<b>`\n- [web](https://x.sk/?a=1&b=2)\n> citát"),
+    '<b>Hotovo</b>\n\n• <b>tučné</b> a <i>šikmé</i>, <code>a&lt;b&gt;</code>\n• <a href="https://x.sk/?a=1&amp;b=2">web</a>\n<blockquote>citát</blockquote>',
+  );
+  assert.equal(toTelegramHtml("```ts\nif (a < b) **x**\n```"), "<pre>if (a &lt; b) **x**</pre>");
+  assert.equal(toTelegramHtml("```\nodrezané"), "<pre>odrezané</pre>");
+  assert.equal(toTelegramHtml("| Vec | Stav |\n|---|---|\n| login | **ok** |"), "<pre>Vec    Stav\nlogin  ok</pre>");
+  // raw HTML is shown, not interpreted; identifiers and arithmetic stay as written
+  assert.equal(toTelegramHtml("<script> my_var_name 2 * 3 * 4"), "&lt;script&gt; my_var_name 2 * 3 * 4");
 });
 
 test("project is picked by name", () => {
