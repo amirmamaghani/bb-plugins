@@ -51,6 +51,13 @@ export function pickTopic(wanted: string, known: { topic: number; name: string }
   return found ? { topic: found.topic } : null;
 }
 
+/** Agents that do not know `--topic` write "[mobile app] …"; a known name there means that topic. */
+export function taggedTopic(text: string, known: { topic: number; name: string }[]): { topic: number; text: string } | null {
+  const tag = /^\s*\[([^\]\n]+)\]\s*/.exec(text);
+  const found = tag && known.find((entry) => entry.name.toLowerCase() === tag[1].trim().toLowerCase());
+  return found ? { topic: found.topic, text: text.slice(tag[0].length) } : null;
+}
+
 /** Each chat, and each topic in it, continues its own thread. */
 export const currentKey = ({ chat, topic }: Place): string => `current:${chat}${topic ? `:${topic}` : ""}`;
 

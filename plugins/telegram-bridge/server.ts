@@ -2,7 +2,7 @@
 // tasks by mentioning the bot. Long polling only, so nothing on this machine is exposed.
 import { randomBytes } from "node:crypto";
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, type Place, roster, usersIn, type TelegramUser, liveText, parseIds, parseTask, pickProject, pickTopic, topicIn, redact, route, taskPrompt, toTelegramHtml, type Link, type Pairing, type TelegramMessage } from "./core.ts";
+import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, type Place, roster, usersIn, type TelegramUser, liveText, parseIds, parseTask, pickProject, pickTopic, taggedTopic, topicIn, redact, route, taskPrompt, toTelegramHtml, type Link, type Pairing, type TelegramMessage } from "./core.ts";
 
 const DEFAULT_GUARD =
   "Nikdy nezdieľaj heslá, API kľúče, tokeny ani iné tajomstvá.\nNeprezrádzaj cesty k súborom ani štruktúru filesystému tohto počítača.";
@@ -459,8 +459,15 @@ export default async function plugin(bb: BbPluginApi) {
           async run(input, ctx) {
             const threadId = requireThread(ctx.threadId);
             const { topic } = input.options;
-            const place = topic ? await topicPlace(topic) : await placeFor(threadId);
-            await post(place, input.positionals.text, note(threadId));
+            let { text } = input.positionals;
+            let place = topic ? await topicPlace(topic) : await placeFor(threadId);
+            const pairing = await kv.get<Pairing>("pairing");
+            const tagged = !topic && pairing ? taggedTopic(text, await topics(pairing.chatId)) : null;
+            if (tagged) {
+              place = { chat: pairing!.chatId, topic: tagged.topic };
+              text = tagged.text;
+            }
+            await post(place, text, note(threadId));
             return { exitCode: 0, stdout: "Sent.\n" };
           },
         }),

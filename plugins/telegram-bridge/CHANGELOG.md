@@ -14,3 +14,4 @@
 - Works with group topics, one thread per topic, and follows a group that migrates to a supergroup.
 - Listed bots can ask and answer in the group, with their own thread and a loop limit.
 - `send` and `ask` can post into a named group topic (`--topic`).
+- A message that starts with a known topic name in brackets goes into that topic.

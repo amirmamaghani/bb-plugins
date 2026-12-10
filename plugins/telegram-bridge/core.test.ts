@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage, pickTopic, topicIn } from "./core.ts";
+import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage, pickTopic, taggedTopic, topicIn } from "./core.ts";
 
 const pairing = { chatId: -100, owners: [1] };
 const msg = (from: number, text: string, extra: Partial<TelegramMessage> = {}): TelegramMessage => ({
@@ -139,4 +139,11 @@ test("topics are learned from messages and found by name or number", () => {
   assert.deepEqual(pickTopic("general", known), {});
   assert.deepEqual(pickTopic("12", known), { topic: 12 });
   assert.equal(pickTopic("deploy", known), null);
+});
+
+test("a leading [topic] tag selects a known topic", () => {
+  const known = [{ topic: 7, name: "mobile app" }];
+  assert.deepEqual(taggedTopic("[Mobile App] hotovo", known), { topic: 7, text: "hotovo" });
+  assert.equal(taggedTopic("[bug] hotovo", known), null);
+  assert.equal(taggedTopic("hotovo [mobile app]", known), null);
 });
