@@ -9,3 +9,4 @@
 - Markdown is rendered in Telegram: bold, italics, headings, lists, links, quotes, code blocks, and tables as aligned text.
 - `/help` in Telegram, and the agent skill explains how to ask for notifications.
 - An accepted instruction gets a 👍 reaction instead of a confirmation message.
+- `bb telegram-bridge members` lists known group members and tells bots from people.

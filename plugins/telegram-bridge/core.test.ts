@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerPrompt, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
+import { answerPrompt, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
 
 const pairing = { chatId: -100, owners: [1] };
 const msg = (from: number, text: string, extra: Partial<TelegramMessage> = {}): TelegramMessage => ({
@@ -92,6 +92,15 @@ test("markdown becomes Telegram HTML", () => {
   assert.equal(toTelegramHtml("| Vec | Stav |\n|---|---|\n| login | **ok** |"), "<pre>Vec    Stav\nlogin  ok</pre>");
   // raw HTML is shown, not interpreted; identifiers and arithmetic stay as written
   assert.equal(toTelegramHtml("<script> my_var_name 2 * 3 * 4"), "&lt;script&gt; my_var_name 2 * 3 * 4");
+});
+
+test("members are collected from messages and told apart", () => {
+  const bot = { id: 9, is_bot: true, first_name: "Review", username: "reviewbot" };
+  const seen = usersIn(msg(1, "x", { reply_to_message: { message_id: 1, from: bot }, new_chat_members: [{ id: 2, first_name: "Roman" }] }));
+  assert.deepEqual(seen.map((u) => u.id), [1, 9, 2]);
+  assert.deepEqual(usersIn(msg(2, "", { left_chat_member: { id: 2 } })), []);
+  assert.equal(roster([bot, { id: 2, first_name: "Roman" }, { id: 1, first_name: "Amir", username: "amir" }], 100, [1]),
+    "Amir (@amir) - human, owner\nReview (@reviewbot) - bot\nRoman - human");
 });
 
 test("project is picked by name", () => {

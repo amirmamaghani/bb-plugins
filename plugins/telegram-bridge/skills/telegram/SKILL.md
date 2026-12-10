@@ -48,4 +48,12 @@ Connect this thread, so the owner's next tasks from the Telegram group continue 
 bb telegram-bridge connect
 ```
 
+See who is in the group, and which members are bots and which are people (do this before addressing someone by name, to get their username):
+
+```bash
+bb telegram-bridge members
+```
+
+Telegram lets a bot see only members it has noticed: admins, and whoever has written to it, been replied to, or joined.
+
 Setup problems: `bb telegram-bridge status`. Pairing is done by the user with `bb telegram-bridge pair`.

@@ -2,7 +2,7 @@
 // tasks by mentioning the bot. Long polling only, so nothing on this machine is exposed.
 import { randomBytes } from "node:crypto";
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { answerPrompt, liveText, parseIds, parseTask, pickProject, redact, route, taskPrompt, toTelegramHtml, type Link, type Pairing, type TelegramMessage } from "./core.ts";
+import { answerPrompt, roster, usersIn, type TelegramUser, liveText, parseIds, parseTask, pickProject, redact, route, taskPrompt, toTelegramHtml, type Link, type Pairing, type TelegramMessage } from "./core.ts";
 
 const DEFAULT_GUARD =
   "Nikdy nezdieľaj heslá, API kľúče, tokeny ani iné tajomstvá.\nNeprezrádzaj cesty k súborom ani štruktúru filesystému tohto počítača.";
@@ -170,8 +170,18 @@ export default async function plugin(bb: BbPluginApi) {
 
   const note = (threadId: string): Link => ({ threadId, kind: "note", to: null, question: "" });
 
+  async function remember(users: TelegramUser[]): Promise<void> {
+    for (const { id, is_bot, username, first_name, last_name } of users) {
+      await kv.set(`member:${id}`, { id, is_bot, username, first_name, last_name } satisfies TelegramUser);
+    }
+  }
+
   async function handle(message: TelegramMessage, botUsername: string): Promise<void> {
     const pairing = (await kv.get<Pairing>("pairing")) ?? null;
+    if (message.chat.id === pairing?.chatId) {
+      await remember(usersIn(message));
+      if (message.left_chat_member) await kv.delete(`member:${message.left_chat_member.id}`);
+    }
     const replied = message.reply_to_message?.message_id;
     const chat = message.chat.id;
     const link = replied ? ((await kv.get<Link>(`msg:${chat}:${replied}`)) ?? null) : null;
@@ -384,6 +394,23 @@ export default async function plugin(bb: BbPluginApi) {
             await kv.set(`current:${chat}`, { threadId, projectId } satisfies Current);
             await post(chat, `🔗 Pripojené vlákno: ${title ?? "bez názvu"}. Ďalšie úlohy pôjdu doňho.`, note(threadId));
             return { exitCode: 0, stdout: "Connected. Tasks from the Telegram group now continue this thread.\n" };
+          },
+        }),
+        members: cliCommand({
+          summary: "List the people and bots the Telegram group is known to have",
+          async run() {
+            const chat = await groupChat();
+            const me = await telegram<TelegramUser>("getMe", {});
+            const admins = await telegram<{ user: TelegramUser }[]>("getChatAdministrators", { chat_id: chat });
+            await remember([me, ...admins.map((admin) => admin.user)]);
+            const total = await telegram<number>("getChatMemberCount", { chat_id: chat });
+            const users: TelegramUser[] = [];
+            for (const key of await kv.list("member:")) users.push((await kv.get<TelegramUser>(key))!);
+            const { owners } = (await kv.get<Pairing>("pairing"))!;
+            return {
+              exitCode: 0,
+              stdout: `${roster(users, me.id, owners)}\n\nKnown ${users.length} of ${total} members. Others appear once they write to the bot or join.\n`,
+            };
           },
         }),
         pair: cliCommand({

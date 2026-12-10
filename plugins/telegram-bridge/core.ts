@@ -4,13 +4,34 @@ export type Pairing = { chatId: number; owners: number[] };
 /** What a message the bot posted belongs to, so a reply to it finds its way back. */
 export type Link = { threadId: string; kind: "ask" | "note"; to: string | null; question: string };
 
+export type TelegramUser = { id: number; is_bot?: boolean; username?: string; first_name?: string; last_name?: string };
+
 export type TelegramMessage = {
   message_id: number;
   chat: { id: number; type?: string };
-  from?: { id: number; is_bot?: boolean; username?: string; first_name?: string };
+  from?: TelegramUser;
   text?: string;
-  reply_to_message?: { message_id: number };
+  reply_to_message?: { message_id: number; from?: TelegramUser };
+  new_chat_members?: TelegramUser[];
+  left_chat_member?: TelegramUser;
 };
+
+/** Everyone a group message reveals; Telegram gives bots no way to list members. */
+export function usersIn(message: TelegramMessage): TelegramUser[] {
+  const users = [message.from, message.reply_to_message?.from, ...(message.new_chat_members ?? [])];
+  return users.filter((user): user is TelegramUser => !!user && user.id !== message.left_chat_member?.id);
+}
+
+export function roster(users: TelegramUser[], selfId: number, owners: number[]): string {
+  return users
+    .map((user) => {
+      const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || "?";
+      const role = user.id === selfId ? "bot, this is you" : user.is_bot ? "bot" : owners.includes(user.id) ? "human, owner" : "human";
+      return `${name}${user.username ? ` (@${user.username})` : ""} - ${role}`;
+    })
+    .sort()
+    .join("\n");
+}
 
 export type Route =
   | { kind: "pair"; code: string }
