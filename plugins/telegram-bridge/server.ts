@@ -36,6 +36,7 @@ Z BB vlákna stačí napísať agentovi:
 - „keď dokončíš, daj vedieť na Telegrame“
 - „spýtaj sa Romana na Telegrame, čo nejde“
 - „pošli ten report na Telegram“
+- „napíš mi to na Telegrame súkromne“
 - „pripoj toto vlákno na Telegram“
 
 Úlohy zadáva len majiteľ a povolené účty.
@@ -104,7 +105,11 @@ export default async function plugin(bb: BbPluginApi) {
         await migrate(old, moved);
         return telegram<T>(method, { ...body, chat_id: moved }, signal);
       }
-      throw new Error(`Telegram ${method} failed: ${payload.description ?? "unknown error"}`);
+      const reason = payload.description ?? "unknown error";
+      const hint = /initiate conversation|chat not found|blocked by the user/.test(reason)
+        ? " (a person has to open the bot in Telegram and press Start before it can write to them)"
+        : "";
+      throw new Error(`Telegram ${method} failed: ${reason}${hint}`);
     }
     return payload.result;
   }
@@ -514,6 +519,31 @@ export default async function plugin(bb: BbPluginApi) {
     );
   }
 
+  /** A private chat with the owner or a listed user ID, named by "owner", ID or @username. Nobody else. */
+  async function privatePlace(wanted: string): Promise<Place> {
+    const owners = (await kv.get<Pairing>("pairing"))?.owners ?? [];
+    const { privateUserIds } = await settings.get();
+    const allowed = [...new Set([...owners, ...parseIds(privateUserIds)])];
+    const key = wanted.replace(/^@/, "").toLowerCase();
+    if (key === "owner" && owners[0]) return { chat: owners[0] };
+    if (allowed.includes(Number(key))) return { chat: Number(key) };
+    for (const id of allowed) {
+      const user =
+        (await kv.get<TelegramUser>(`member:${id}`)) ??
+        (await telegram<TelegramUser>("getChat", { chat_id: id }).catch(() => null));
+      if (user?.username?.toLowerCase() === key) return { chat: id };
+    }
+    throw new PluginCliError(
+      `"${wanted}" may not get private messages. Only the owner and user IDs listed in the plugin settings can; the owner adds them there.`,
+      { code: "not_allowed" },
+    );
+  }
+  /** Where an agent's `--user` or `--topic` points; without either, where the thread came from. */
+  async function destination(threadId: string, { user, topic }: { user?: string; topic?: string }): Promise<Place> {
+    if (user && topic) throw new PluginCliError("use --user or --topic, not both", { code: "bad_options" });
+    return user ? privatePlace(user) : topic ? topicPlace(topic) : placeFor(threadId);
+  }
+
   const requireThread = (threadId: string | null | undefined): string => {
     if (!threadId) throw new PluginCliError("run this from a bb thread", { code: "thread_required" });
     return threadId;
@@ -527,14 +557,17 @@ export default async function plugin(bb: BbPluginApi) {
         send: cliCommand({
           summary: "Post a message to the Telegram group",
           positionals: [{ name: "text", description: "Message (quote it)", required: true }],
-          options: { topic: { type: "string", description: "Topic of the group to post in, by name" } },
+          options: {
+            topic: { type: "string", description: "Topic of the group to post in, by name" },
+            user: { type: "string", description: 'Send privately: "owner", or an allowed user ID or @username' },
+          },
           async run(input, ctx) {
             const threadId = requireThread(ctx.threadId);
-            const { topic } = input.options;
+            const { topic, user } = input.options;
             let { text } = input.positionals;
-            let place = topic ? await topicPlace(topic) : await placeFor(threadId);
+            let place = await destination(threadId, input.options);
             const pairing = await kv.get<Pairing>("pairing");
-            const tagged = !topic && pairing ? taggedTopic(text, await topics(pairing.chatId)) : null;
+            const tagged = !topic && !user && pairing ? taggedTopic(text, await topics(pairing.chatId)) : null;
             if (tagged) {
               place = { chat: pairing!.chatId, topic: tagged.topic };
               text = tagged.text;
@@ -549,12 +582,12 @@ export default async function plugin(bb: BbPluginApi) {
           options: {
             caption: { type: "string", description: "Text shown with the file" },
             topic: { type: "string", description: "Topic of the group to send into, by name" },
+            user: { type: "string", description: 'Send privately: "owner", or an allowed user ID or @username' },
           },
           async run(input, ctx) {
             const threadId = requireThread(ctx.threadId);
-            const { caption, topic } = input.options;
-            const place = topic ? await topicPlace(topic) : await placeFor(threadId);
-            await sendFile(threadId, ctx.cwd, input.positionals.path, caption ?? "", place);
+            const place = await destination(threadId, input.options);
+            await sendFile(threadId, ctx.cwd, input.positionals.path, input.options.caption ?? "", place);
             return { exitCode: 0, stdout: "Sent.\n" };
           },
         }),
@@ -564,17 +597,19 @@ export default async function plugin(bb: BbPluginApi) {
           options: {
             to: { type: "string", description: "Telegram username who should answer" },
             topic: { type: "string", description: "Topic of the group to ask in, by name" },
+            user: { type: "string", description: 'Ask privately: "owner", or an allowed user ID or @username' },
           },
           async run(input, ctx) {
             const threadId = requireThread(ctx.threadId);
-            const to = input.options.to?.replace(/^@/, "") || null;
+            const { topic, user } = input.options;
+            // In a private chat there is nobody to single out.
+            const to = user ? null : input.options.to?.replace(/^@/, "") || null;
             const question = input.positionals.question;
             // A question for a named person goes to the group; otherwise back where the thread came from.
             const own = await placeFor(threadId);
             const group = to ? await groupChat() : own.chat;
             // Stay in the thread's topic when it lives in that chat.
-            const { topic } = input.options;
-            const place = topic ? await topicPlace(topic) : own.chat === group ? own : { chat: group };
+            const place = topic || user ? await destination(threadId, input.options) : own.chat === group ? own : { chat: group };
             const text = `${to ? `@${to} ` : ""}${question}\n\n(Odpovedz cez „Reply“ na túto správu.)`;
             await post(place, text, { threadId, kind: "ask", to, question });
             return { exitCode: 0, stdout: "Asked. End your turn; the answer will arrive in this thread. Do not wait or poll.\n" };

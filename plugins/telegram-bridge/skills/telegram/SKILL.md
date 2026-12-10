@@ -42,6 +42,15 @@ Only files in this thread's workspace or thread storage are sent; copy others th
 
 Files people send on Telegram reach you as a saved path in the message; read the file from there.
 
+Write privately, with `--user` on `send`, `ask` or `file`. The value is `owner` (the user you work for), or the @username or user ID of someone the owner allowed:
+
+```bash
+bb telegram-bridge send "Report je hotový." --user owner
+bb telegram-bridge ask "Môžem to nasadiť?" --user roman_username
+```
+
+Only the owner and user IDs listed in the plugin settings can get private messages, and each must have pressed Start in a chat with the bot. If the bridge refuses, tell the user; do not post the private content to the group instead.
+
 Ask a person, optionally by Telegram username:
 
 ```bash

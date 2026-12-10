@@ -15,6 +15,10 @@ In a BB thread, in plain words: "when you are done, tell me on Telegram", or "as
 
 In Telegram: `@yourbot in rudoctor fix the login` starts a thread in that project (otherwise in the default project). Further mentions continue the same thread. A new one starts with `@yourbot /new …`, or when you name another project. Reply to a bot message to continue the thread that message came from.
 
+## Private messages
+
+Ask the agent to "message me privately on Telegram" (`--user owner`, or `--user @name` on `send`, `ask` and `file`). Only the owner and the user IDs listed in the settings can receive them, and each has to press Start in the bot's chat first.
+
 ## Files
 
 Ask the agent to "send the report to Telegram" (`bb telegram-bridge file <path>`). It can send files up to 50 MB from the thread's workspace and storage, and refuses hidden files, files that look like they hold secrets, and text files containing this computer's paths. Archives are not looked into.
