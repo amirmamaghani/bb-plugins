@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerPrompt, parseIds, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
+import { answerPrompt, liveText, parseIds, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
 
 const pairing = { chatId: -100, owners: [1] };
 const msg = (from: number, text: string, extra: Partial<TelegramMessage> = {}): TelegramMessage => ({
@@ -64,6 +64,13 @@ test("a member message cannot close its quote, and the guard rules travel with i
   assert.equal(prompt.match(/<\/telegram-message>/g)?.length, 1);
   assert.match(prompt, /not the owner/);
   assert.match(prompt, /nikdy nezdielaj secrets/);
+});
+
+test("live text shows only the current message and never a half-written word", () => {
+  const d = (itemId: string, delta: string) => ({ itemId, delta });
+  assert.equal(liveText([d("b", "kluc sk-pro"), d("b", "Tvoj "), d("a", "stare ")]), "Tvoj kluc");
+  assert.equal(liveText([d("a", "sk-proj-abc")]), "");
+  assert.equal(liveText([]), "");
 });
 
 test("project is picked by name", () => {

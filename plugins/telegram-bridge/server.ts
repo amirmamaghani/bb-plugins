@@ -2,14 +2,22 @@
 // tasks by mentioning the bot. Long polling only, so nothing on this machine is exposed.
 import { randomBytes } from "node:crypto";
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { answerPrompt, parseIds, pickProject, redact, route, taskPrompt, type Link, type Pairing, type TelegramMessage } from "./core.ts";
+import { answerPrompt, liveText, parseIds, pickProject, redact, route, taskPrompt, type Link, type Pairing, type TelegramMessage } from "./core.ts";
 
 const DEFAULT_GUARD =
   "Nikdy nezdieľaj heslá, API kľúče, tokeny ani iné tajomstvá.\nNeprezrádzaj cesty k súborom ani štruktúru filesystému tohto počítača.";
 const MAX_TEXT = 3500; // Telegram's limit is 4096
 
 /** A thread started or steered from Telegram; `awaiting` means its next final reply is owed to that chat. */
-type Origin = { chat: number; awaiting: boolean };
+type Origin = {
+  chat: number;
+  awaiting: boolean;
+  /** Event sequence the current request started after, so streaming skips older replies. */
+  after?: number;
+  /** The Telegram message being rewritten while the agent works, and what it shows. */
+  live?: { id: number; text: string };
+};
+const TICK = 4_000; // "typing…" lasts 5 s, and this keeps edits well under Telegram's rate limit
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -68,17 +76,65 @@ export default async function plugin(bb: BbPluginApi) {
     return pairing.chatId;
   }
 
-  /** The only way text reaches Telegram, so redaction cannot be skipped. */
-  async function post(chat: number, text: string, link: Link | null, replyTo?: number): Promise<void> {
+  /** All outgoing text passes here, so redaction cannot be skipped. */
+  async function outgoing(text: string): Promise<string> {
     const { botToken } = await settings.get();
     const clean = redact(text, [botToken ?? ""]);
+    return clean.length > MAX_TEXT ? `${clean.slice(0, MAX_TEXT)}…` : clean;
+  }
+
+  async function post(chat: number, text: string, link: Link | null, replyTo?: number): Promise<number> {
     const sent = await telegram<{ message_id: number }>("sendMessage", {
       chat_id: chat,
-      text: clean.length > MAX_TEXT ? `${clean.slice(0, MAX_TEXT)}…` : clean,
+      text: await outgoing(text),
       ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}),
     });
     if (link) await kv.set(`msg:${chat}:${sent.message_id}`, link);
+    return sent.message_id;
   }
+
+  // The progress loop and the lifecycle events both rewrite a thread's origin; one at a time per thread.
+  const chains = new Map<string, Promise<unknown>>();
+  const serial = (threadId: string, work: () => Promise<void>): Promise<void> => {
+    const next = (chains.get(threadId) ?? Promise.resolve()).then(work);
+    chains.set(threadId, next.catch(() => {}));
+    return next;
+  };
+
+  /** Ends a request: drops the live message so the result arrives as a new one, with a notification. */
+  async function settle(threadId: string, origin: Origin): Promise<void> {
+    await kv.set(`thread:${threadId}`, { chat: origin.chat, awaiting: false } satisfies Origin);
+    if (origin.live) {
+      await telegram("deleteMessage", { chat_id: origin.chat, message_id: origin.live.id }).catch(() => {});
+    }
+  }
+
+  async function progress(threadId: string): Promise<void> {
+    const origin = await kv.get<Origin>(`thread:${threadId}`);
+    if (!origin?.awaiting) return;
+    if ((await bb.sdk.threads.get({ threadId })).status !== "active") return;
+    await telegram("sendChatAction", { chat_id: origin.chat, action: "typing" });
+    // shortcut: reads the newest 500 chunks, so a longer single message streams only its tail.
+    const events = await bb.sdk.threads.events.list({
+      threadId,
+      types: ["item/agentMessage/delta"],
+      afterSeq: String(origin.after ?? 0),
+      order: "desc",
+      limit: "500",
+    });
+    const text = liveText(events.map((event) => event.data as { itemId: string; delta: string }));
+    if (!text || text === origin.live?.text) return;
+    let id = origin.live?.id;
+    if (id) {
+      await telegram("editMessageText", { chat_id: origin.chat, message_id: id, text: `${await outgoing(text)} ✍️` });
+    } else {
+      id = await post(origin.chat, `${text} ✍️`, note(threadId));
+    }
+    await kv.set(`thread:${threadId}`, { ...origin, live: { id, text } } satisfies Origin);
+  }
+
+  const lastSequence = async (threadId: string): Promise<number> =>
+    (await bb.sdk.threads.events.list({ threadId, order: "desc", limit: "1" }))[0]?.seq ?? 0;
 
   const note = (threadId: string): Link => ({ threadId, kind: "note", to: null, question: "" });
 
@@ -113,13 +169,16 @@ export default async function plugin(bb: BbPluginApi) {
       return;
     }
     if (action.kind === "answer") {
+      const after = await lastSequence(action.link.threadId);
       await bb.sdk.threads.send({
         threadId: action.link.threadId,
         mode: "auto",
         input: [{ type: "text", text: answerPrompt(sender, action.link, action.owner, action.text, guardPrompt), mentions: [] }],
       });
       // Only the owner's follow-up gets the final reply posted back.
-      if (action.owner) await kv.set(`thread:${action.link.threadId}`, { chat, awaiting: true } satisfies Origin);
+      if (action.owner) {
+        await kv.set(`thread:${action.link.threadId}`, { chat, awaiting: true, after } satisfies Origin);
+      }
       await post(chat, "Odovzdal som agentovi.", null, message.message_id);
       return;
     }
@@ -173,6 +232,19 @@ export default async function plugin(bb: BbPluginApi) {
     },
   });
 
+  bb.background.service("progress", {
+    async start(signal) {
+      while (!signal.aborted) {
+        await sleep(TICK, signal);
+        if (signal.aborted) return;
+        for (const key of await kv.list("thread:")) {
+          const threadId = key.slice("thread:".length);
+          await serial(threadId, () => progress(threadId)).catch((error) => bb.log.warn(`progress: ${String(error)}`));
+        }
+      }
+    },
+  });
+
   /** Events only matter for threads started or steered from Telegram, unless the owner asked for all of them. */
   async function report(threadId: string, text: string, always: boolean): Promise<void> {
     if (!always && !(await kv.get(`thread:${threadId}`))) return;
@@ -181,13 +253,19 @@ export default async function plugin(bb: BbPluginApi) {
       .catch((error) => bb.log.warn(String(error)));
   }
 
-  bb.events.on("thread.idle", async ({ thread, lastAssistantText }) => {
-    const origin = await kv.get<Origin>(`thread:${thread.id}`);
-    if (!origin?.awaiting || !lastAssistantText) return;
-    await kv.set(`thread:${thread.id}`, { ...origin, awaiting: false }); // one result per Telegram request
-    await report(thread.id, `✅ ${thread.title ?? "Vlákno"}\n\n${lastAssistantText}`, false);
-  });
+  bb.events.on("thread.idle", ({ thread, lastAssistantText }) =>
+    serial(thread.id, async () => {
+      const origin = await kv.get<Origin>(`thread:${thread.id}`);
+      if (!origin?.awaiting || !lastAssistantText) return;
+      await settle(thread.id, origin); // one result per Telegram request
+      await report(thread.id, `✅ ${thread.title ?? "Vlákno"}\n\n${lastAssistantText}`, false);
+    }),
+  );
   bb.events.on("thread.failed", async ({ thread, error }) => {
+    await serial(thread.id, async () => {
+      const origin = await kv.get<Origin>(`thread:${thread.id}`);
+      if (origin?.awaiting) await settle(thread.id, origin);
+    });
     const { notifyAll } = await settings.get();
     await report(thread.id, `❌ ${thread.title ?? "Vlákno"} zlyhalo: ${(error ?? "bez detailu").slice(0, 300)}`, notifyAll);
   });

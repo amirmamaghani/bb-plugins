@@ -15,6 +15,8 @@ In a BB thread, in plain words: "when you are done, tell me on Telegram", or "as
 
 In Telegram: `@yourbot in rudoctor fix the login` starts a thread in that project (otherwise in the default project). Reply to a bot message to continue the thread.
 
+While the agent works on a request from Telegram, the chat shows “typing…” and one message is rewritten every few seconds with the reply so far. The final result replaces it.
+
 ## Who may do what
 
 | Who | New task | Answer a question | Follow up on a result |

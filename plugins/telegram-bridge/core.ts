@@ -91,6 +91,14 @@ export function answerPrompt(sender: string, link: Link, owner: boolean, text: s
   return `${sender} ${about} on Telegram. ${trust}\n\n${quoted(text)}${rules(guard)}`;
 }
 
+/** The message the agent is writing now, from its delta events newest first. Cut at the last whitespace, so a half-written key never shows before the filter can recognise it. */
+export function liveText(newestFirst: { itemId: string; delta: string }[]): string {
+  const current = newestFirst[0]?.itemId;
+  const text = newestFirst.filter((d) => d.itemId === current).reverse().map((d) => d.delta).join("");
+  const end = Math.max(text.lastIndexOf(" "), text.lastIndexOf("\n"));
+  return end > 0 ? text.slice(0, end).trimEnd() : "";
+}
+
 export const parseIds = (list: string): number[] =>
   list.split(/[\s,;]+/).filter((part) => /^\d+$/.test(part)).map(Number);
 
