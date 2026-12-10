@@ -2,15 +2,14 @@
 // tasks by mentioning the bot. Long polling only, so nothing on this machine is exposed.
 import { randomBytes } from "node:crypto";
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { answerPrompt, roster, usersIn, type TelegramUser, liveText, parseIds, parseTask, pickProject, redact, route, taskPrompt, toTelegramHtml, type Link, type Pairing, type TelegramMessage } from "./core.ts";
+import { answerPrompt, currentKey, placeOf, type Place, roster, usersIn, type TelegramUser, liveText, parseIds, parseTask, pickProject, redact, route, taskPrompt, toTelegramHtml, type Link, type Pairing, type TelegramMessage } from "./core.ts";
 
 const DEFAULT_GUARD =
   "Nikdy nezdieľaj heslá, API kľúče, tokeny ani iné tajomstvá.\nNeprezrádzaj cesty k súborom ani štruktúru filesystému tohto počítača.";
 const MAX_TEXT = 3500; // Telegram's limit is 4096
 
 /** A thread started or steered from Telegram; `awaiting` means its next final reply is owed to that chat. */
-type Origin = {
-  chat: number;
+type Origin = Place & {
   awaiting: boolean;
   /** Event sequence the current request started after, so streaming skips older replies. */
   after?: number;
@@ -70,7 +69,7 @@ export default async function plugin(bb: BbPluginApi) {
   async function telegram<T>(method: string, body: object, signal?: AbortSignal): Promise<T> {
     const { botToken } = await settings.get();
     if (!botToken) throw new Error("No bot token. Set it in Settings → Plugins → Telegram Bridge.");
-    let payload: { ok: boolean; result: T; description?: string };
+    let payload: { ok: boolean; result: T; description?: string; parameters?: { migrate_to_chat_id?: number } };
     try {
       const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
         method: "POST",
@@ -83,15 +82,40 @@ export default async function plugin(bb: BbPluginApi) {
       // The URL holds the token; never let it reach a log or an agent.
       throw new Error(`Telegram ${method} failed: ${String(error).split(botToken).join("…")}`);
     }
-    if (!payload.ok) throw new Error(`Telegram ${method} failed: ${payload.description ?? "unknown error"}`);
+    if (!payload.ok) {
+      const moved = payload.parameters?.migrate_to_chat_id;
+      const old = (body as { chat_id?: number }).chat_id;
+      if (moved && old !== undefined) {
+        await migrate(old, moved);
+        return telegram<T>(method, { ...body, chat_id: moved }, signal);
+      }
+      throw new Error(`Telegram ${method} failed: ${payload.description ?? "unknown error"}`);
+    }
     return payload.result;
   }
 
-  /** Where a thread's messages go: the chat it came from, otherwise the paired group. */
-  async function chatFor(threadId: string): Promise<number> {
+  /** A group that becomes a supergroup gets a new ID; carry the pairing and its threads over. */
+  async function migrate(old: number, moved: number): Promise<void> {
+    const pairing = await kv.get<Pairing>("pairing");
+    if (pairing?.chatId === old) await kv.set("pairing", { ...pairing, chatId: moved } satisfies Pairing);
+    const current = await kv.get<Current>(`current:${old}`);
+    if (current) {
+      await kv.set(`current:${moved}`, current);
+      await kv.delete(`current:${old}`);
+    }
+    for (const key of await kv.list("thread:")) {
+      const origin = await kv.get<Origin>(key);
+      // The live message stayed behind in the old chat, so streaming starts a new one.
+      if (origin?.chat === old) await kv.set(key, { ...origin, chat: moved, live: undefined } satisfies Origin);
+    }
+    bb.log.info(`group moved from ${old} to ${moved}`);
+  }
+
+  /** Where a thread's messages go: the chat and topic it came from, otherwise the paired group. */
+  async function placeFor(threadId: string): Promise<Place> {
     const origin = await kv.get<Origin>(`thread:${threadId}`);
-    if (origin) return origin.chat;
-    return groupChat();
+    if (origin) return { chat: origin.chat, topic: origin.topic };
+    return { chat: await groupChat() };
   }
   async function groupChat(): Promise<number> {
     const pairing = await kv.get<Pairing>("pairing");
@@ -117,13 +141,18 @@ export default async function plugin(bb: BbPluginApi) {
     }
   }
 
-  async function post(chat: number, text: string, link: Link | null, replyTo?: number): Promise<number> {
-    const sent = await formatted<{ message_id: number }>(
+  async function post(to: Place, text: string, link: Link | null, replyTo?: number): Promise<number> {
+    const sent = await formatted<{ message_id: number; chat?: { id: number } }>(
       "sendMessage",
-      { chat_id: chat, ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}) },
+      {
+        chat_id: to.chat,
+        message_thread_id: to.topic,
+        ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}),
+      },
       await outgoing(text),
     );
-    if (link) await kv.set(`msg:${chat}:${sent.message_id}`, link);
+    // The reply names the chat it landed in, which differs if the group just migrated.
+    if (link) await kv.set(`msg:${sent.chat?.id ?? to.chat}:${sent.message_id}`, link);
     return sent.message_id;
   }
 
@@ -137,7 +166,7 @@ export default async function plugin(bb: BbPluginApi) {
 
   /** Ends a request: drops the live message so the result arrives as a new one, with a notification. */
   async function settle(threadId: string, origin: Origin): Promise<void> {
-    await kv.set(`thread:${threadId}`, { chat: origin.chat, awaiting: false } satisfies Origin);
+    await kv.set(`thread:${threadId}`, { chat: origin.chat, topic: origin.topic, awaiting: false } satisfies Origin);
     if (origin.live) {
       await telegram("deleteMessage", { chat_id: origin.chat, message_id: origin.live.id }).catch(() => {});
     }
@@ -147,7 +176,7 @@ export default async function plugin(bb: BbPluginApi) {
     const origin = await kv.get<Origin>(`thread:${threadId}`);
     if (!origin?.awaiting) return;
     if ((await bb.sdk.threads.get({ threadId })).status !== "active") return;
-    await telegram("sendChatAction", { chat_id: origin.chat, action: "typing" });
+    await telegram("sendChatAction", { chat_id: origin.chat, message_thread_id: origin.topic, action: "typing" });
     // shortcut: bb returns at most 100 events, so a message of more chunks streams only its tail.
     const events = await bb.sdk.threads.events.list({
       threadId,
@@ -162,7 +191,7 @@ export default async function plugin(bb: BbPluginApi) {
     if (id) {
       await formatted("editMessageText", { chat_id: origin.chat, message_id: id }, `${await outgoing(text)}\n✍️`);
     } else {
-      id = await post(origin.chat, `${text}\n✍️`, note(threadId));
+      id = await post(origin, `${text}\n✍️`, note(threadId));
     }
     await kv.set(`thread:${threadId}`, { ...origin, live: { id, text } } satisfies Origin);
   }
@@ -184,6 +213,10 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   async function handle(message: TelegramMessage, botUsername: string): Promise<void> {
+    if (message.migrate_to_chat_id) {
+      await migrate(message.chat.id, message.migrate_to_chat_id);
+      return;
+    }
     const pairing = (await kv.get<Pairing>("pairing")) ?? null;
     if (message.chat.id === pairing?.chatId) {
       await remember(usersIn(message));
@@ -191,6 +224,7 @@ export default async function plugin(bb: BbPluginApi) {
     }
     const replied = message.reply_to_message?.message_id;
     const chat = message.chat.id;
+    const here = placeOf(message);
     const link = replied ? ((await kv.get<Link>(`msg:${chat}:${replied}`)) ?? null) : null;
     const { guardPrompt, defaultProject, privateUserIds } = await settings.get();
     const action = route(message, pairing, botUsername, link, parseIds(privateUserIds));
@@ -215,15 +249,15 @@ export default async function plugin(bb: BbPluginApi) {
       await kv.delete("pairCode");
       const owners = pairing?.chatId === message.chat.id ? [...new Set([...pairing.owners, from.id])] : [from.id];
       await kv.set("pairing", { chatId: message.chat.id, owners } satisfies Pairing);
-      await post(chat, `Spárované. ${sender} môže zadávať úlohy.`, null, message.message_id);
+      await post(here, `Spárované. ${sender} môže zadávať úlohy.`, null, message.message_id);
       return;
     }
     if (action.kind === "help") {
-      await post(chat, helpText(botUsername), null, message.message_id);
+      await post(here, helpText(botUsername), null, message.message_id);
       return;
     }
     if (action.kind === "refused") {
-      await post(chat, "Toto môže len majiteľ alebo ten, koho sa agent pýtal.", null, message.message_id);
+      await post(here, "Toto môže len majiteľ alebo ten, koho sa agent pýtal.", null, message.message_id);
       return;
     }
     if (action.kind === "answer") {
@@ -235,21 +269,21 @@ export default async function plugin(bb: BbPluginApi) {
       });
       // Only the owner's follow-up gets the final reply posted back.
       if (action.owner) {
-        await kv.set(`thread:${action.link.threadId}`, { chat, awaiting: true, after } satisfies Origin);
+        await kv.set(`thread:${action.link.threadId}`, { ...here, awaiting: true, after } satisfies Origin);
       }
       await acknowledge(chat, message.message_id);
       return;
     }
     const { fresh, text } = parseTask(action.text);
     if (!text) {
-      await kv.delete(`current:${chat}`);
-      await post(chat, "Dobre, ďalšia úloha začne nové vlákno.", null, message.message_id);
+      await kv.delete(currentKey(here));
+      await post(here, "Dobre, ďalšia úloha začne nové vlákno.", null, message.message_id);
       return;
     }
     const projects = await bb.sdk.projects.list({ includePersonal: true });
     const named = pickProject(text, projects);
-    const current = await kv.get<Current>(`current:${chat}`);
-    // Continue the chat's thread unless asked for a new one, another project is named, or it is gone.
+    const current = await kv.get<Current>(currentKey(here));
+    // Continue the chat's (or topic's) thread unless asked for a new one, another project is named, or it is gone.
     if (current && !fresh && (!named || named === current.projectId)) {
       const thread = await bb.sdk.threads.get({ threadId: current.threadId }).catch(() => null);
       if (thread && !thread.archivedAt && !thread.deletedAt) {
@@ -259,9 +293,9 @@ export default async function plugin(bb: BbPluginApi) {
           mode: "auto",
           input: [{ type: "text", text: taskPrompt(sender, text, guardPrompt), mentions: [] }],
         });
-        await kv.set(`thread:${thread.id}`, { chat, awaiting: true, after } satisfies Origin);
+        await kv.set(`thread:${thread.id}`, { ...here, awaiting: true, after } satisfies Origin);
         await acknowledge(chat, message.message_id);
-        await telegram("sendChatAction", { chat_id: chat, action: "typing" });
+        await telegram("sendChatAction", { chat_id: chat, message_thread_id: here.topic, action: "typing" });
         return;
       }
     }
@@ -272,11 +306,11 @@ export default async function plugin(bb: BbPluginApi) {
       prompt: taskPrompt(sender, text, guardPrompt),
       title: `Telegram: ${text.slice(0, 60)}`,
     });
-    await kv.set(`current:${chat}`, { threadId: thread.id, projectId } satisfies Current);
-    await kv.set(`thread:${thread.id}`, { chat, awaiting: true } satisfies Origin);
+    await kv.set(currentKey(here), { threadId: thread.id, projectId } satisfies Current);
+    await kv.set(`thread:${thread.id}`, { ...here, awaiting: true } satisfies Origin);
     await acknowledge(chat, message.message_id);
     const name = projects.find((p) => p.id === projectId)?.name ?? "projekt";
-    await post(chat, `▶️ Nové vlákno v projekte ${name}.`, note(thread.id), message.message_id);
+    await post(here, `▶️ Nové vlákno v projekte ${name}.`, note(thread.id), message.message_id);
   }
 
   bb.background.service("poll", {
@@ -332,8 +366,8 @@ export default async function plugin(bb: BbPluginApi) {
   /** Events only matter for threads started or steered from Telegram, unless the owner asked for all of them. */
   async function report(threadId: string, text: string, always: boolean): Promise<void> {
     if (!always && !(await kv.get(`thread:${threadId}`))) return;
-    await chatFor(threadId)
-      .then((chat) => post(chat, text, note(threadId)))
+    await placeFor(threadId)
+      .then((to) => post(to, text, note(threadId)))
       .catch((error) => bb.log.warn(String(error)));
   }
 
@@ -373,7 +407,7 @@ export default async function plugin(bb: BbPluginApi) {
           positionals: [{ name: "text", description: "Message (quote it)", required: true }],
           async run(input, ctx) {
             const threadId = requireThread(ctx.threadId);
-            await post(await chatFor(threadId), input.positionals.text, note(threadId));
+            await post(await placeFor(threadId), input.positionals.text, note(threadId));
             return { exitCode: 0, stdout: "Sent.\n" };
           },
         }),
@@ -386,9 +420,12 @@ export default async function plugin(bb: BbPluginApi) {
             const to = input.options.to?.replace(/^@/, "") || null;
             const question = input.positionals.question;
             // A question for a named person goes to the group; otherwise back where the thread came from.
-            const chat = to ? await groupChat() : await chatFor(threadId);
+            const own = await placeFor(threadId);
+            const group = to ? await groupChat() : own.chat;
+            // Stay in the thread's topic when it lives in that chat.
+            const place = own.chat === group ? own : { chat: group };
             const text = `${to ? `@${to} ` : ""}${question}\n\n(Odpovedz cez „Reply“ na túto správu.)`;
-            await post(chat, text, { threadId, kind: "ask", to, question });
+            await post(place, text, { threadId, kind: "ask", to, question });
             return { exitCode: 0, stdout: "Asked. End your turn; the answer will arrive in this thread. Do not wait or poll.\n" };
           },
         }),
@@ -399,7 +436,7 @@ export default async function plugin(bb: BbPluginApi) {
             const chat = await groupChat();
             const { projectId, title } = await bb.sdk.threads.get({ threadId });
             await kv.set(`current:${chat}`, { threadId, projectId } satisfies Current);
-            await post(chat, `🔗 Pripojené vlákno: ${title ?? "bez názvu"}. Ďalšie úlohy pôjdu doňho.`, note(threadId));
+            await post({ chat }, `🔗 Pripojené vlákno: ${title ?? "bez názvu"}. Ďalšie úlohy pôjdu doňho.`, note(threadId));
             return { exitCode: 0, stdout: "Connected. Tasks from the Telegram group now continue this thread.\n" };
           },
         }),

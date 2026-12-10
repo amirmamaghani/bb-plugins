@@ -14,7 +14,23 @@ export type TelegramMessage = {
   reply_to_message?: { message_id: number; from?: TelegramUser };
   new_chat_members?: TelegramUser[];
   left_chat_member?: TelegramUser;
+  message_thread_id?: number;
+  is_topic_message?: boolean;
+  /** Sent when a group becomes a supergroup (enabling topics does that) and its ID changes. */
+  migrate_to_chat_id?: number;
 };
+
+/** Where to post: a chat, and the topic inside it when the group uses topics. */
+export type Place = { chat: number; topic?: number };
+
+// Outside topics `message_thread_id` only marks a reply chain, so it counts only on topic messages.
+export const placeOf = (message: TelegramMessage): Place => ({
+  chat: message.chat.id,
+  ...(message.is_topic_message && message.message_thread_id ? { topic: message.message_thread_id } : {}),
+});
+
+/** Each chat, and each topic in it, continues its own thread. */
+export const currentKey = ({ chat, topic }: Place): string => `current:${chat}${topic ? `:${topic}` : ""}`;
 
 /** Everyone a group message reveals; Telegram gives bots no way to list members. */
 export function usersIn(message: TelegramMessage): TelegramUser[] {

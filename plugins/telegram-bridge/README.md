@@ -17,6 +17,8 @@ In Telegram: `@yourbot in rudoctor fix the login` starts a thread in that projec
 
 To bring an existing BB thread to Telegram, tell its agent "connect this thread to Telegram" (`bb telegram-bridge connect`).
 
+In a group with topics, each topic continues its own thread and replies stay in that topic. Messages the agent sends on its own go to General. Enabling topics changes the group's ID; the bridge follows it without pairing again.
+
 While the agent works on a request from Telegram, the chat shows “typing…” and one message is rewritten every few seconds with the reply so far. The final result replaces it.
 
 ## Who may do what

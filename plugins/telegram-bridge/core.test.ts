@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerPrompt, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
+import { answerPrompt, currentKey, placeOf, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
 
 const pairing = { chatId: -100, owners: [1] };
 const msg = (from: number, text: string, extra: Partial<TelegramMessage> = {}): TelegramMessage => ({
@@ -101,6 +101,13 @@ test("members are collected from messages and told apart", () => {
   assert.deepEqual(usersIn(msg(2, "", { left_chat_member: { id: 2 } })), []);
   assert.equal(roster([bot, { id: 2, first_name: "Roman" }, { id: 1, first_name: "Amir", username: "amir" }], 100, [1]),
     "Amir (@amir) - human, owner\nReview (@reviewbot) - bot\nRoman - human");
+});
+
+test("each topic is its own place; a plain reply chain is not a topic", () => {
+  assert.deepEqual(placeOf(msg(1, "x", { is_topic_message: true, message_thread_id: 7 })), { chat: -100, topic: 7 });
+  assert.deepEqual(placeOf(msg(1, "x", { message_thread_id: 7 })), { chat: -100 });
+  assert.equal(currentKey({ chat: -100 }), "current:-100");
+  assert.equal(currentKey({ chat: -100, topic: 7 }), "current:-100:7");
 });
 
 test("project is picked by name", () => {
