@@ -2,7 +2,7 @@
 // tasks by mentioning the bot. Long polling only, so nothing on this machine is exposed.
 import { randomBytes } from "node:crypto";
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, type Place, roster, usersIn, type TelegramUser, liveText, parseIds, parseTask, pickProject, redact, route, taskPrompt, toTelegramHtml, type Link, type Pairing, type TelegramMessage } from "./core.ts";
+import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, type Place, roster, usersIn, type TelegramUser, liveText, parseIds, parseTask, pickProject, pickTopic, topicIn, redact, route, taskPrompt, toTelegramHtml, type Link, type Pairing, type TelegramMessage } from "./core.ts";
 
 const DEFAULT_GUARD =
   "Nikdy nezdieľaj heslá, API kľúče, tokeny ani iné tajomstvá.\nNeprezrádzaj cesty k súborom ani štruktúru filesystému tohto počítača.";
@@ -230,6 +230,9 @@ export default async function plugin(bb: BbPluginApi) {
     if (message.chat.id === pairing?.chatId) {
       await remember(usersIn(message));
       if (message.left_chat_member) await kv.delete(`member:${message.left_chat_member.id}`);
+      const seen = topicIn(message);
+      const key = `topic:${message.chat.id}:${seen?.topic}`;
+      if (seen && (seen.fresh || !(await kv.get(key)))) await kv.set(key, seen.name);
     }
     const replied = message.reply_to_message?.message_id;
     const chat = message.chat.id;
@@ -418,6 +421,27 @@ export default async function plugin(bb: BbPluginApi) {
     await report(thread.id, `❓ ${thread.title ?? "Vlákno"}: agent na teba čaká v BB.`, notifyAll);
   });
 
+  async function topics(chat: number): Promise<{ topic: number; name: string }[]> {
+    const prefix = `topic:${chat}:`;
+    const known = [];
+    for (const key of await kv.list(prefix)) {
+      known.push({ topic: Number(key.slice(prefix.length)), name: (await kv.get<string>(key))! });
+    }
+    return known;
+  }
+  /** The paired group's topic the agent named. */
+  async function topicPlace(wanted: string): Promise<Place> {
+    const chat = await groupChat();
+    const known = await topics(chat);
+    const found = pickTopic(wanted, known);
+    if (found) return { chat, ...found };
+    throw new PluginCliError(
+      `unknown topic "${wanted}". Known: ${["General", ...known.map((t) => t.name)].join(", ")}. ` +
+        "The bot learns a topic when someone writes in it; ask the user to send any message there, then retry. Do not post elsewhere instead.",
+      { code: "unknown_topic" },
+    );
+  }
+
   const requireThread = (threadId: string | null | undefined): string => {
     if (!threadId) throw new PluginCliError("run this from a bb thread", { code: "thread_required" });
     return threadId;
@@ -431,16 +455,22 @@ export default async function plugin(bb: BbPluginApi) {
         send: cliCommand({
           summary: "Post a message to the Telegram group",
           positionals: [{ name: "text", description: "Message (quote it)", required: true }],
+          options: { topic: { type: "string", description: "Topic of the group to post in, by name" } },
           async run(input, ctx) {
             const threadId = requireThread(ctx.threadId);
-            await post(await placeFor(threadId), input.positionals.text, note(threadId));
+            const { topic } = input.options;
+            const place = topic ? await topicPlace(topic) : await placeFor(threadId);
+            await post(place, input.positionals.text, note(threadId));
             return { exitCode: 0, stdout: "Sent.\n" };
           },
         }),
         ask: cliCommand({
           summary: "Ask a question in the group; the answer arrives later as a new message in this thread",
           positionals: [{ name: "question", description: "Question (quote it)", required: true }],
-          options: { to: { type: "string", description: "Telegram username who should answer" } },
+          options: {
+            to: { type: "string", description: "Telegram username who should answer" },
+            topic: { type: "string", description: "Topic of the group to ask in, by name" },
+          },
           async run(input, ctx) {
             const threadId = requireThread(ctx.threadId);
             const to = input.options.to?.replace(/^@/, "") || null;
@@ -449,7 +479,8 @@ export default async function plugin(bb: BbPluginApi) {
             const own = await placeFor(threadId);
             const group = to ? await groupChat() : own.chat;
             // Stay in the thread's topic when it lives in that chat.
-            const place = own.chat === group ? own : { chat: group };
+            const { topic } = input.options;
+            const place = topic ? await topicPlace(topic) : own.chat === group ? own : { chat: group };
             const text = `${to ? `@${to} ` : ""}${question}\n\n(Odpovedz cez „Reply“ na túto správu.)`;
             await post(place, text, { threadId, kind: "ask", to, question });
             return { exitCode: 0, stdout: "Asked. End your turn; the answer will arrive in this thread. Do not wait or poll.\n" };
@@ -481,6 +512,13 @@ export default async function plugin(bb: BbPluginApi) {
               exitCode: 0,
               stdout: `${roster(users, me.id, owners)}\n\nKnown ${users.length} of ${total} members. Others appear once they write to the bot or join.\n`,
             };
+          },
+        }),
+        topics: cliCommand({
+          summary: "List the group topics the bot knows by name",
+          async run() {
+            const known = await topics(await groupChat());
+            return { exitCode: 0, stdout: `${["General", ...known.map((t) => t.name)].join("\n")}\n` };
           },
         }),
         pair: cliCommand({

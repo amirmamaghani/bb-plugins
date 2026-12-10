@@ -11,7 +11,9 @@ export type TelegramMessage = {
   chat: { id: number; type?: string };
   from?: TelegramUser;
   text?: string;
-  reply_to_message?: { message_id: number; from?: TelegramUser };
+  reply_to_message?: { message_id: number; from?: TelegramUser; forum_topic_created?: { name: string } };
+  forum_topic_created?: { name: string };
+  forum_topic_edited?: { name?: string };
   new_chat_members?: TelegramUser[];
   left_chat_member?: TelegramUser;
   message_thread_id?: number;
@@ -28,6 +30,26 @@ export const placeOf = (message: TelegramMessage): Place => ({
   chat: message.chat.id,
   ...(message.is_topic_message && message.message_thread_id ? { topic: message.message_thread_id } : {}),
 });
+
+/**
+ * The topic name a message reveals; Telegram gives bots no way to list topics. `fresh` is a creation or rename;
+ * otherwise the name comes from the creation message quoted under a post, which may predate a rename.
+ */
+export function topicIn(message: TelegramMessage): { topic: number; name: string; fresh: boolean } | null {
+  const topic = message.message_thread_id;
+  const fresh = message.forum_topic_created?.name ?? message.forum_topic_edited?.name;
+  const name = fresh ?? (message.is_topic_message ? message.reply_to_message?.forum_topic_created?.name : undefined);
+  return topic && name ? { topic, name, fresh: !!fresh } : null;
+}
+
+/** A topic by name or number. General has no number (`{}`); null means unknown. */
+export function pickTopic(wanted: string, known: { topic: number; name: string }[]): { topic?: number } | null {
+  const key = wanted.trim().toLowerCase();
+  if (key === "general") return {};
+  if (/^\d+$/.test(key)) return { topic: Number(key) };
+  const found = known.find((entry) => entry.name.toLowerCase() === key);
+  return found ? { topic: found.topic } : null;
+}
 
 /** Each chat, and each topic in it, continues its own thread. */
 export const currentKey = ({ chat, topic }: Place): string => `current:${chat}${topic ? `:${topic}` : ""}`;

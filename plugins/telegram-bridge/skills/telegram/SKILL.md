@@ -24,6 +24,14 @@ Post a message:
 bb telegram-bridge send "Prihlasovanie je opravené, testy prešli."
 ```
 
+Post into a topic of the group (also works with `ask`). When the user names a topic, always use `--topic`; never put the topic name into the text instead:
+
+```bash
+bb telegram-bridge send "Prepojenie SMS je hotové." --topic "mobile app"
+```
+
+`bb telegram-bridge topics` lists the topics the bot knows. It learns one when someone writes in it; if yours is unknown, ask the user to send any message there.
+
 Ask a person, optionally by Telegram username:
 
 ```bash

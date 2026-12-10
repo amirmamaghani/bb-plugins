@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
+import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage, pickTopic, topicIn } from "./core.ts";
 
 const pairing = { chatId: -100, owners: [1] };
 const msg = (from: number, text: string, extra: Partial<TelegramMessage> = {}): TelegramMessage => ({
@@ -127,4 +127,16 @@ test("project is picked by name", () => {
   const projects = [{ id: "a", name: "rudoctor" }, { id: "b", name: "clawhost" }];
   assert.equal(pickProject("v clawhost: oprav login", projects), "b");
   assert.equal(pickProject("oprav login", projects), null);
+});
+
+test("topics are learned from messages and found by name or number", () => {
+  const base = { message_id: 1, chat: { id: -1 }, message_thread_id: 7, is_topic_message: true };
+  assert.deepEqual(topicIn({ ...base, reply_to_message: { message_id: 7, forum_topic_created: { name: "mobile app" } } }), { topic: 7, name: "mobile app", fresh: false });
+  assert.deepEqual(topicIn({ ...base, forum_topic_edited: { name: "apka" } }), { topic: 7, name: "apka", fresh: true });
+  assert.equal(topicIn(base), null);
+  const known = [{ topic: 7, name: "mobile app" }];
+  assert.deepEqual(pickTopic("Mobile App", known), { topic: 7 });
+  assert.deepEqual(pickTopic("general", known), {});
+  assert.deepEqual(pickTopic("12", known), { topic: 12 });
+  assert.equal(pickTopic("deploy", known), null);
 });
