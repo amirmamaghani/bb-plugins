@@ -163,6 +163,11 @@ export default async function plugin(bb: BbPluginApi) {
   const lastSequence = async (threadId: string): Promise<number> =>
     (await bb.sdk.threads.events.list({ threadId, order: "desc", limit: "1" }))[0]?.seq ?? 0;
 
+  /** 👍 on the instruction says "got it" without another message. A chat with reactions off must not fail the task. */
+  const acknowledge = (chat: number, messageId: number) =>
+    telegram("setMessageReaction", { chat_id: chat, message_id: messageId, reaction: [{ type: "emoji", emoji: "👍" }] })
+      .catch((error) => bb.log.warn(String(error)));
+
   const note = (threadId: string): Link => ({ threadId, kind: "note", to: null, question: "" });
 
   async function handle(message: TelegramMessage, botUsername: string): Promise<void> {
@@ -215,7 +220,7 @@ export default async function plugin(bb: BbPluginApi) {
       if (action.owner) {
         await kv.set(`thread:${action.link.threadId}`, { chat, awaiting: true, after } satisfies Origin);
       }
-      await post(chat, "Odovzdal som agentovi.", null, message.message_id);
+      await acknowledge(chat, message.message_id);
       return;
     }
     const { fresh, text } = parseTask(action.text);
@@ -238,6 +243,7 @@ export default async function plugin(bb: BbPluginApi) {
           input: [{ type: "text", text: taskPrompt(sender, text, guardPrompt), mentions: [] }],
         });
         await kv.set(`thread:${thread.id}`, { chat, awaiting: true, after } satisfies Origin);
+        await acknowledge(chat, message.message_id);
         await telegram("sendChatAction", { chat_id: chat, action: "typing" });
         return;
       }
@@ -251,6 +257,7 @@ export default async function plugin(bb: BbPluginApi) {
     });
     await kv.set(`current:${chat}`, { threadId: thread.id, projectId } satisfies Current);
     await kv.set(`thread:${thread.id}`, { chat, awaiting: true } satisfies Origin);
+    await acknowledge(chat, message.message_id);
     const name = projects.find((p) => p.id === projectId)?.name ?? "projekt";
     await post(chat, `▶️ Nové vlákno v projekte ${name}.`, note(thread.id), message.message_id);
   }

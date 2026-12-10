@@ -8,3 +8,4 @@
 - Fixed streaming, which asked bb for more events than it returns.
 - Markdown is rendered in Telegram: bold, italics, headings, lists, links, quotes, code blocks, and tables as aligned text.
 - `/help` in Telegram, and the agent skill explains how to ask for notifications.
+- An accepted instruction gets a 👍 reaction instead of a confirmation message.
