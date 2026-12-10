@@ -28,7 +28,9 @@ test("private messages: only listed users and the owner, everyone else gets sile
   assert.equal(route(dm(1, "oprav login"), pairing, "bbbot", null, []).kind, "task");
   assert.equal(route(dm(8, "oprav login"), pairing, "bbbot", null, [7]).kind, "ignore");
   assert.equal(route(dm(8, "@bbbot oprav"), pairing, "bbbot", ask, [7]).kind, "ignore");
-  assert.equal(route(dm(7, "/start"), pairing, "bbbot", null, [7]).kind, "ignore");
+  assert.equal(route(dm(7, "/start"), pairing, "bbbot", null, [7]).kind, "help");
+  assert.equal(route(dm(8, "/help"), pairing, "bbbot", null, [7]).kind, "ignore");
+  assert.equal(route(msg(2, "/help@bbbot"), pairing, "bbbot", null).kind, "help");
   assert.equal(route(dm(8, "/pair abc"), pairing, "bbbot", null, [7]).kind, "ignore");
   // being listed for private messages grants nothing in the group
   assert.equal(route(msg(7, "@bbbot x"), pairing, "bbbot", null, [7]).kind, "refused");

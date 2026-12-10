@@ -5,6 +5,19 @@ description: "Post to the user's Telegram group or ask a person there. Use when 
 
 # Telegram
 
+## When the user asks how to use it
+
+Answer in their language with these phrases they can type in a BB thread, and what happens:
+
+- "When you are done, tell me on Telegram" — you send a short result as your last step.
+- "Notify me on Telegram now: …" — you send it right away.
+- "Ask Roman on Telegram what is broken" — you ask, and continue when the reply arrives.
+- "Connect this thread to Telegram" — their next tasks from the group continue this thread.
+
+In Telegram: mention the bot with a task, add `/new` for a new thread, reply to a bot message to continue it, `/help` lists this.
+
+## Commands
+
 Post a message:
 
 ```bash

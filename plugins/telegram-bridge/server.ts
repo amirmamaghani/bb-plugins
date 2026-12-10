@@ -19,6 +19,20 @@ type Origin = {
 };
 /** The thread a chat's next task continues. */
 type Current = { threadId: string; projectId: string };
+const helpText = (bot: string) => `**Čo viem**
+
+V skupine ma označ (v súkromnej správe netreba):
+- \`@${bot} oprav login\` – úloha, pokračuje v aktuálnom vlákne
+- \`@${bot} v rudoctor oprav login\` – úloha v danom projekte
+- \`@${bot} /new …\` – začne nové vlákno
+- **Reply** na moju správu – pokračuje vo vlákne, z ktorého je
+
+Z BB vlákna stačí napísať agentovi:
+- „keď dokončíš, daj vedieť na Telegrame“
+- „spýtaj sa Romana na Telegrame, čo nejde“
+- „pripoj toto vlákno na Telegram“
+
+Úlohy zadáva len majiteľ a povolené účty.`;
 const TICK = 4_000; // "typing…" lasts 5 s, and this keeps edits well under Telegram's rate limit
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -180,6 +194,10 @@ export default async function plugin(bb: BbPluginApi) {
       const owners = pairing?.chatId === message.chat.id ? [...new Set([...pairing.owners, from.id])] : [from.id];
       await kv.set("pairing", { chatId: message.chat.id, owners } satisfies Pairing);
       await post(chat, `Spárované. ${sender} môže zadávať úlohy.`, null, message.message_id);
+      return;
+    }
+    if (action.kind === "help") {
+      await post(chat, helpText(botUsername), null, message.message_id);
       return;
     }
     if (action.kind === "refused") {

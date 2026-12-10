@@ -14,6 +14,7 @@ export type TelegramMessage = {
 
 export type Route =
   | { kind: "pair"; code: string }
+  | { kind: "help" }
   | { kind: "answer"; link: Link; owner: boolean; text: string }
   | { kind: "task"; text: string }
   | { kind: "refused" }
@@ -32,16 +33,19 @@ export function route(
   const owner = pairing?.owners.includes(from.id) ?? false;
   const mention = new RegExp(`@${botUsername}\\b`, "i");
   const clean = text.replace(new RegExp(`@${botUsername}\\b`, "gi"), "").trim();
+  const help = /^\/(?:help|start)$/i.test(clean);
 
   if (isPrivate) {
     // Strangers get silence. Whoever is listed is trusted like the owner, with no mention needed.
     if (!owner && !privateUsers.includes(from.id)) return { kind: "ignore" };
+    if (help) return { kind: "help" };
     if (!clean || (clean.startsWith("/") && !parseTask(clean).fresh)) return { kind: "ignore" };
     return link ? { kind: "answer", link, owner: true, text: clean } : { kind: "task", text: clean };
   }
   const pair = /^\/pair(?:@\w+)?\s+(\S+)/.exec(text);
   if (pair) return { kind: "pair", code: pair[1]! };
   if (!pairing || message.chat.id !== pairing.chatId) return { kind: "ignore" };
+  if (help) return { kind: "help" };
 
   if (link) {
     // Others may only answer a question, and a question addressed to someone only by that person.
