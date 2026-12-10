@@ -1,0 +1,42 @@
+# Telegram Bridge
+
+BB threads reach a private Telegram group: agents post results and ask people questions, and the owner gives tasks by mentioning the bot.
+
+## Setup
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) (`/newbot`) and add it to your private group. Leave privacy mode on.
+2. In BB open Settings → Plugins → Telegram Bridge and paste the token. Never paste it into a chat.
+3. Run `bb telegram-bridge pair` and send the printed `/pair@yourbot …` line in the group. Whoever sends it becomes the owner.
+4. Optional: list Telegram user IDs that may use the bot in private messages. To find an ID, have that person message the bot, then run `bb telegram-bridge status`.
+
+## Use
+
+In a BB thread, in plain words: "when you are done, tell me on Telegram", or "ask Roman on Telegram what is broken and put it into the proposal". The agent uses `bb telegram-bridge send` and `bb telegram-bridge ask --to <username>`.
+
+In Telegram: `@yourbot in rudoctor fix the login` starts a thread in that project (otherwise in the default project). Reply to a bot message to continue the thread.
+
+## Who may do what
+
+| Who | New task | Answer a question | Follow up on a result |
+|---|---|---|---|
+| Owner, in the group or privately | yes | yes | yes |
+| Listed user ID, privately | yes | yes | yes |
+| Other group member | no | only if asked by name, or the question names nobody | no |
+| Anyone else, privately | silence | silence | silence |
+
+A person who can give a task can make an agent run commands on your machine. List only people you would give that.
+
+## Protection
+
+- **Rules** (a setting) are attached to everything Telegram sends into a thread. A model may not follow them perfectly.
+- **Filter**: every outgoing message passes a filter that hides common key and token formats, passwords in URLs, long opaque strings and local file paths. It matches patterns and cannot recognise every secret.
+
+Messages go through Telegram's servers. The bot uses long polling, so no port is opened.
+
+## Develop
+
+```sh
+npm install --include=dev
+npm run typecheck && npm test
+bb plugin build && bb plugin install .
+```

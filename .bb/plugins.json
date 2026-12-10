@@ -26,6 +26,10 @@
     {
       "name": "remotion",
       "source": "./plugins/remotion"
+    },
+    {
+      "name": "telegram-bridge",
+      "source": "./plugins/telegram-bridge"
     }
   ]
 }

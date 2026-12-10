@@ -156,6 +156,30 @@
           "tagPrefix": "remotion/"
         }
       }
+    },
+    {
+      "id": "telegram-bridge",
+      "displayName": "Telegram Bridge",
+      "description": "Lets BB agents post to a private Telegram group, ask people there questions, and take tasks when the owner mentions the bot.",
+      "icon": "Send",
+      "tags": [
+        "telegram",
+        "notifications",
+        "chat",
+        "remote"
+      ],
+      "author": {
+        "name": "amirmamaghani",
+        "github": "amirmamaghani"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/amirmamaghani/bb-plugins.git",
+          "subdir": "plugins/telegram-bridge",
+          "range": "^0.1.0",
+          "tagPrefix": "telegram-bridge/"
+        }
+      }
     }
   ]
 }
