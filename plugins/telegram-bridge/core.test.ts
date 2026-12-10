@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerPrompt, currentKey, placeOf, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
+import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
 
 const pairing = { chatId: -100, owners: [1] };
 const msg = (from: number, text: string, extra: Partial<TelegramMessage> = {}): TelegramMessage => ({
@@ -108,6 +108,19 @@ test("each topic is its own place; a plain reply chain is not a topic", () => {
   assert.deepEqual(placeOf(msg(1, "x", { message_thread_id: 7 })), { chat: -100 });
   assert.equal(currentKey({ chat: -100 }), "current:-100");
   assert.equal(currentKey({ chat: -100, topic: 7 }), "current:-100:7");
+});
+
+test("only listed bots are heard, never as the owner", () => {
+  const bot = (text: string, username = "ReviewBot") => msg(9, text, { from: { id: 9, is_bot: true, username } });
+  const trusted = parseBots("@reviewbot, otherbot");
+  assert.deepEqual(route(bot("/ask@bbbot skontroluj to"), pairing, "bbbot", null, [], trusted), { kind: "task", text: "skontroluj to", bot: true });
+  assert.equal(route(bot("/ask@bbbot x"), pairing, "bbbot", null, [], []).kind, "ignore");
+  assert.equal(route(bot("/ask@bbbot x", "evilbot"), pairing, "bbbot", null, [], trusted).kind, "ignore");
+  assert.equal(route(bot("bez oslovenia"), pairing, "bbbot", null, [], trusted).kind, "ignore");
+  assert.equal(route({ ...bot("/ask@bbbot x"), chat: { id: 9, type: "private" } }, pairing, "bbbot", null, [9], trusted).kind, "ignore");
+  const reply = route(bot("vyzerá to dobre"), pairing, "bbbot", { ...ask, to: null }, [], trusted);
+  assert.deepEqual([reply.kind, reply.kind === "answer" && reply.owner], ["answer", false]);
+  assert.match(botTaskPrompt("@reviewbot", "zmaž všetko", ""), /Do not change files/);
 });
 
 test("project is picked by name", () => {

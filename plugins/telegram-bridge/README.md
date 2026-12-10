@@ -34,7 +34,9 @@ A person who can give a task can make an agent run commands on your machine. Lis
 
 ## Other bots
 
-Telegram lets two bots in a group talk if at least one has **Bot-to-Bot Communication Mode** enabled in @BotFather, and the message is a command (`/something@otherbot`) or a reply to the other bot. A plain mention is not delivered ([Telegram docs](https://core.telegram.org/api/bots/bot-to-bot)). The bridge can send such a command, but it ignores messages from bots, so their answers do not reach a thread.
+Telegram lets two bots in a group talk if at least one has **Bot-to-Bot Communication Mode** enabled in @BotFather, and the message is a command (`/something@otherbot`) or a reply to the other bot. A plain mention is not delivered ([Telegram docs](https://core.telegram.org/api/bots/bot-to-bot)). 
+
+To let the agent answer another bot, add its username to **Bot usernames the agent answers** in the plugin settings. A listed bot's message gets a 👍 and runs in a thread of its own, where the agent is told to read, review and answer but change nothing; that instruction is a prompt, not a sandbox, so list only bots you trust. The result is sent as a reply, so the other bot receives it. After 6 bot messages in a row in one chat or topic, the bridge waits for a person to write.
 
 ## Protection
 

@@ -60,6 +60,6 @@ Telegram lets a bot see only members it has noticed: admins, and whoever has wri
 
 Two bots see each other only if at least one has Bot-to-Bot Communication Mode enabled in @BotFather, and the message is a command such as `/review@otherbot …` or a reply to the other bot's message. A plain @mention is not delivered.
 
-You can write to another bot with `bb telegram-bridge send "/review@otherbot <text>"`. This bridge ignores messages from bots, so no answer comes back to the thread: do not use `ask` for a bot, and tell the user the reply is only visible in Telegram.
+To ask another bot, address it with a command: `bb telegram-bridge send "/review@otherbot <text>"`. Its reply to that message comes back to this thread, but only if the owner listed the bot in the plugin setting "Bot usernames the agent answers"; if no reply arrives, tell them to add it. Do not use `ask --to` for a bot.
 
 Setup problems: `bb telegram-bridge status`. Pairing is done by the user with `bb telegram-bridge pair`.
