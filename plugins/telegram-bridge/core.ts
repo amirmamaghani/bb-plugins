@@ -11,7 +11,7 @@ export type TelegramMessage = {
   chat: { id: number; type?: string };
   from?: TelegramUser;
   text?: string;
-  reply_to_message?: { message_id: number; from?: TelegramUser; forum_topic_created?: { name: string } };
+  reply_to_message?: { message_id: number; from?: TelegramUser; forum_topic_created?: { name: string } } & Media;
   forum_topic_created?: { name: string };
   forum_topic_edited?: { name?: string };
   new_chat_members?: TelegramUser[];
@@ -20,7 +20,44 @@ export type TelegramMessage = {
   is_topic_message?: boolean;
   /** Sent when a group becomes a supergroup (enabling topics does that) and its ID changes. */
   migrate_to_chat_id?: number;
+  caption?: string;
+} & Media;
+
+type TelegramFile = { file_id: string; file_name?: string; file_size?: number };
+type Media = {
+  document?: TelegramFile;
+  photo?: TelegramFile[];
+  video?: TelegramFile;
+  audio?: TelegramFile;
+  voice?: TelegramFile;
+  video_note?: TelegramFile;
 };
+
+/** The file a message carries, with a name that is safe to save under. */
+export function fileIn(message: Media | undefined): { id: string; name: string; size: number } | null {
+  if (!message) return null;
+  const { document, video, audio, voice, video_note } = message;
+  const photo = message.photo?.at(-1); // sizes come smallest first
+  const [file, fallback] = document ? [document, "file"] : photo ? [photo, "photo.jpg"] : video ? [video, "video.mp4"]
+    : audio ? [audio, "audio.mp3"] : voice ? [voice, "voice.ogg"] : [video_note, "video.mp4"];
+  if (!file) return null;
+  const name = (file.file_name ?? fallback).replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/^\.+/, "").slice(-80);
+  return { id: file.file_id, name: name || fallback, size: file.file_size ?? 0 };
+}
+
+const SECRET_FILE = /\.(pem|key|p12|pfx|jks|keystore|kdbx|env)$|^id_(rsa|ed25519|ecdsa)|credential|secret/i;
+
+/** Why a file must not go to Telegram, or null. `path` is relative to the folder it may be sent from. */
+export function fileProblem(path: string, content: string, home: string): string | null {
+  const parts = path.split("/");
+  if (parts.some((part) => part.startsWith("."))) return "hidden files and folders are never sent";
+  if (SECRET_FILE.test(parts.at(-1)!)) return "its name says it holds secrets";
+  // The first seven patterns are specific key formats; the looser ones would reject ordinary source code.
+  if (SECRET_PATTERNS.slice(0, 7).some(([pattern]) => content.search(pattern) >= 0)) return "it contains a key or password";
+  if (/^\s*(export\s+)?[A-Z0-9_]*(KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*=\S{6,}/m.test(content)) return "it contains a key or password";
+  if (home && content.includes(home)) return "it contains paths of this computer";
+  return null;
+}
 
 /** Where to post: a chat, and the topic inside it when the group uses topics. */
 export type Place = { chat: number; topic?: number };

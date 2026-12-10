@@ -32,6 +32,16 @@ bb telegram-bridge send "Prepojenie SMS je hotové." --topic "mobile app"
 
 `bb telegram-bridge topics` lists the topics the bot knows. It learns one when someone writes in it; if yours is unknown, ask the user to send any message there.
 
+Send a file (report, image, document) with an optional caption and topic:
+
+```bash
+bb telegram-bridge file report.pdf --caption "Týždenný report" --topic "mobile app"
+```
+
+Only files in this thread's workspace or thread storage are sent; copy others there first. If the bridge refuses a file because of secrets or local paths, tell the user; do not rename, encode or paste it to get around that.
+
+Files people send on Telegram reach you as a saved path in the message; read the file from there.
+
 Ask a person, optionally by Telegram username:
 
 ```bash

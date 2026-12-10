@@ -15,6 +15,12 @@ In a BB thread, in plain words: "when you are done, tell me on Telegram", or "as
 
 In Telegram: `@yourbot in rudoctor fix the login` starts a thread in that project (otherwise in the default project). Further mentions continue the same thread. A new one starts with `@yourbot /new …`, or when you name another project. Reply to a bot message to continue the thread that message came from.
 
+## Files
+
+Ask the agent to "send the report to Telegram" (`bb telegram-bridge file <path>`). It can send files up to 50 MB from the thread's workspace and storage, and refuses hidden files, files that look like they hold secrets, and text files containing this computer's paths. Archives are not looked into.
+
+To give the agent a file, send it with a caption that mentions the bot, or reply to a file with a mention (in a private chat just send it). Up to 20 MB. From an album, only the captioned file is read.
+
 To bring an existing BB thread to Telegram, tell its agent "connect this thread to Telegram" (`bb telegram-bridge connect`).
 
 In a group with topics, each topic continues its own thread and replies stay in that topic. Messages the agent sends on its own go to General. Enabling topics changes the group's ID; the bridge follows it without pairing again.

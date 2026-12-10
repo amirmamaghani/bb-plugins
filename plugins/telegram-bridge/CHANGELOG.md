@@ -15,3 +15,4 @@
 - Listed bots can ask and answer in the group, with their own thread and a loop limit.
 - `send` and `ask` can post into a named group topic (`--topic`).
 - A message that starts with a known topic name in brackets goes into that topic.
+- Files both ways: agents send files with `bb telegram-bridge file`, and read files sent or replied to on Telegram.

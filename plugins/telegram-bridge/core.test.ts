@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage, pickTopic, taggedTopic, topicIn } from "./core.ts";
+import { botTaskPrompt, parseBots, answerPrompt, currentKey, placeOf, roster, usersIn, liveText, parseIds, parseTask, toTelegramHtml, pickProject, redact, route, type Link, type TelegramMessage, fileIn, fileProblem, pickTopic, taggedTopic, topicIn } from "./core.ts";
 
 const pairing = { chatId: -100, owners: [1] };
 const msg = (from: number, text: string, extra: Partial<TelegramMessage> = {}): TelegramMessage => ({
@@ -146,4 +146,20 @@ test("a leading [topic] tag selects a known topic", () => {
   assert.deepEqual(taggedTopic("[Mobile App] hotovo", known), { topic: 7, text: "hotovo" });
   assert.equal(taggedTopic("[bug] hotovo", known), null);
   assert.equal(taggedTopic("hotovo [mobile app]", known), null);
+});
+
+test("incoming files get a safe name", () => {
+  assert.deepEqual(fileIn({ document: { file_id: "a", file_name: "../../.zshrc", file_size: 5 } }), { id: "a", name: "_.._.zshrc", size: 5 });
+  assert.equal(fileIn({ photo: [{ file_id: "small" }, { file_id: "big" }] })?.id, "big");
+  assert.equal(fileIn({}), null);
+});
+
+test("files with secrets or local paths are not sent", () => {
+  assert.equal(fileProblem("docs/report.md", "const token = config.token", "/Users/x"), null);
+  assert.ok(fileProblem(".env", "", "/Users/x"));
+  assert.ok(fileProblem("a/.ssh/config", "", "/Users/x"));
+  assert.ok(fileProblem("server.pem", "", "/Users/x"));
+  assert.ok(fileProblem("a.txt", "API_KEY=abcdef123456", "/Users/x"));
+  assert.ok(fileProblem("a.txt", "-----BEGIN PRIVATE KEY-----", "/Users/x"));
+  assert.ok(fileProblem("a.txt", "see /Users/x/Projects", "/Users/x"));
 });
