@@ -13,7 +13,9 @@ BB threads reach a private Telegram group: agents post results and ask people qu
 
 In a BB thread, in plain words: "when you are done, tell me on Telegram", or "ask Roman on Telegram what is broken and put it into the proposal". The agent uses `bb telegram-bridge send` and `bb telegram-bridge ask --to <username>`.
 
-In Telegram: `@yourbot in rudoctor fix the login` starts a thread in that project (otherwise in the default project). Reply to a bot message to continue the thread.
+In Telegram: `@yourbot in rudoctor fix the login` starts a thread in that project (otherwise in the default project). Further mentions continue the same thread. A new one starts with `@yourbot /new …`, or when you name another project. Reply to a bot message to continue the thread that message came from.
+
+To bring an existing BB thread to Telegram, tell its agent "connect this thread to Telegram" (`bb telegram-bridge connect`).
 
 While the agent works on a request from Telegram, the chat shows “typing…” and one message is rewritten every few seconds with the reply so far. The final result replaces it.
 

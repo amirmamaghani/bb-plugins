@@ -2,7 +2,7 @@
 // tasks by mentioning the bot. Long polling only, so nothing on this machine is exposed.
 import { randomBytes } from "node:crypto";
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { answerPrompt, liveText, parseIds, pickProject, redact, route, taskPrompt, type Link, type Pairing, type TelegramMessage } from "./core.ts";
+import { answerPrompt, liveText, parseIds, parseTask, pickProject, redact, route, taskPrompt, type Link, type Pairing, type TelegramMessage } from "./core.ts";
 
 const DEFAULT_GUARD =
   "Nikdy nezdieľaj heslá, API kľúče, tokeny ani iné tajomstvá.\nNeprezrádzaj cesty k súborom ani štruktúru filesystému tohto počítača.";
@@ -17,6 +17,8 @@ type Origin = {
   /** The Telegram message being rewritten while the agent works, and what it shows. */
   live?: { id: number; text: string };
 };
+/** The thread a chat's next task continues. */
+type Current = { threadId: string; projectId: string };
 const TICK = 4_000; // "typing…" lasts 5 s, and this keeps edits well under Telegram's rate limit
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -114,13 +116,13 @@ export default async function plugin(bb: BbPluginApi) {
     if (!origin?.awaiting) return;
     if ((await bb.sdk.threads.get({ threadId })).status !== "active") return;
     await telegram("sendChatAction", { chat_id: origin.chat, action: "typing" });
-    // shortcut: reads the newest 500 chunks, so a longer single message streams only its tail.
+    // shortcut: bb returns at most 100 events, so a message of more chunks streams only its tail.
     const events = await bb.sdk.threads.events.list({
       threadId,
       types: ["item/agentMessage/delta"],
       afterSeq: String(origin.after ?? 0),
       order: "desc",
-      limit: "500",
+      limit: "100",
     });
     const text = liveText(events.map((event) => event.data as { itemId: string; delta: string }));
     if (!text || text === origin.live?.text) return;
@@ -146,6 +148,11 @@ export default async function plugin(bb: BbPluginApi) {
     const { guardPrompt, defaultProject, privateUserIds } = await settings.get();
     const action = route(message, pairing, botUsername, link, parseIds(privateUserIds));
     const from = message.from!;
+    // No message content: just enough to see why the bot stayed silent.
+    bb.log.info(
+      `message: chat=${chat} (${message.chat.type}, ${chat === pairing?.chatId ? "paired group" : "not the paired group"}) ` +
+        `from=${from?.id} mention=${message.text?.toLowerCase().includes(`@${botUsername.toLowerCase()}`) ?? false} -> ${action.kind}`,
+    );
     if (action.kind === "ignore") {
       // Remembered so the owner can read the ID in `status` and allow it.
       if (message.chat.type === "private" && from) {
@@ -182,17 +189,41 @@ export default async function plugin(bb: BbPluginApi) {
       await post(chat, "Odovzdal som agentovi.", null, message.message_id);
       return;
     }
+    const { fresh, text } = parseTask(action.text);
+    if (!text) {
+      await kv.delete(`current:${chat}`);
+      await post(chat, "Dobre, ďalšia úloha začne nové vlákno.", null, message.message_id);
+      return;
+    }
     const projects = await bb.sdk.projects.list({ includePersonal: true });
-    const projectId = pickProject(action.text, projects) ?? (defaultProject || "proj_personal");
+    const named = pickProject(text, projects);
+    const current = await kv.get<Current>(`current:${chat}`);
+    // Continue the chat's thread unless asked for a new one, another project is named, or it is gone.
+    if (current && !fresh && (!named || named === current.projectId)) {
+      const thread = await bb.sdk.threads.get({ threadId: current.threadId }).catch(() => null);
+      if (thread && !thread.archivedAt && !thread.deletedAt) {
+        const after = await lastSequence(thread.id);
+        await bb.sdk.threads.send({
+          threadId: thread.id,
+          mode: "auto",
+          input: [{ type: "text", text: taskPrompt(sender, text, guardPrompt), mentions: [] }],
+        });
+        await kv.set(`thread:${thread.id}`, { chat, awaiting: true, after } satisfies Origin);
+        await telegram("sendChatAction", { chat_id: chat, action: "typing" });
+        return;
+      }
+    }
+    const projectId = named ?? (defaultProject || "proj_personal");
     const thread = await bb.sdk.threads.spawn({
       projectId,
       environment: { type: "project-default" },
-      prompt: taskPrompt(sender, action.text, guardPrompt),
-      title: `Telegram: ${action.text.slice(0, 60)}`,
+      prompt: taskPrompt(sender, text, guardPrompt),
+      title: `Telegram: ${text.slice(0, 60)}`,
     });
+    await kv.set(`current:${chat}`, { threadId: thread.id, projectId } satisfies Current);
     await kv.set(`thread:${thread.id}`, { chat, awaiting: true } satisfies Origin);
     const name = projects.find((p) => p.id === projectId)?.name ?? "projekt";
-    await post(chat, `▶️ Začal som v projekte ${name}.`, note(thread.id), message.message_id);
+    await post(chat, `▶️ Nové vlákno v projekte ${name}.`, note(thread.id), message.message_id);
   }
 
   bb.background.service("poll", {
@@ -306,6 +337,17 @@ export default async function plugin(bb: BbPluginApi) {
             const text = `${to ? `@${to} ` : ""}${question}\n\n(Odpovedz cez „Reply“ na túto správu.)`;
             await post(chat, text, { threadId, kind: "ask", to, question });
             return { exitCode: 0, stdout: "Asked. End your turn; the answer will arrive in this thread. Do not wait or poll.\n" };
+          },
+        }),
+        connect: cliCommand({
+          summary: "Make this thread the one that tasks from the Telegram group continue",
+          async run(_input, ctx) {
+            const threadId = requireThread(ctx.threadId);
+            const chat = await groupChat();
+            const { projectId, title } = await bb.sdk.threads.get({ threadId });
+            await kv.set(`current:${chat}`, { threadId, projectId } satisfies Current);
+            await post(chat, `🔗 Pripojené vlákno: ${title ?? "bez názvu"}. Ďalšie úlohy pôjdu doňho.`, note(threadId));
+            return { exitCode: 0, stdout: "Connected. Tasks from the Telegram group now continue this thread.\n" };
           },
         }),
         pair: cliCommand({

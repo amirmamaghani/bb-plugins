@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerPrompt, liveText, parseIds, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
+import { answerPrompt, liveText, parseIds, parseTask, pickProject, redact, route, type Link, type TelegramMessage } from "./core.ts";
 
 const pairing = { chatId: -100, owners: [1] };
 const msg = (from: number, text: string, extra: Partial<TelegramMessage> = {}): TelegramMessage => ({
@@ -71,6 +71,13 @@ test("live text shows only the current message and never a half-written word", (
   assert.equal(liveText([d("b", "kluc sk-pro"), d("b", "Tvoj "), d("a", "stare ")]), "Tvoj kluc");
   assert.equal(liveText([d("a", "sk-proj-abc")]), "");
   assert.equal(liveText([]), "");
+});
+
+test("/new asks for a fresh thread, also in private", () => {
+  assert.deepEqual(parseTask("/new oprav login"), { fresh: true, text: "oprav login" });
+  assert.deepEqual(parseTask("oprav /new login"), { fresh: false, text: "oprav /new login" });
+  assert.equal(parseTask("/newsletter").fresh, false);
+  assert.equal(route(msg(1, "/new x", { chat: { id: 1, type: "private" } }), pairing, "bbbot", null).kind, "task");
 });
 
 test("project is picked by name", () => {

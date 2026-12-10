@@ -36,7 +36,7 @@ export function route(
   if (isPrivate) {
     // Strangers get silence. Whoever is listed is trusted like the owner, with no mention needed.
     if (!owner && !privateUsers.includes(from.id)) return { kind: "ignore" };
-    if (!clean || clean.startsWith("/")) return { kind: "ignore" };
+    if (!clean || (clean.startsWith("/") && !parseTask(clean).fresh)) return { kind: "ignore" };
     return link ? { kind: "answer", link, owner: true, text: clean } : { kind: "task", text: clean };
   }
   const pair = /^\/pair(?:@\w+)?\s+(\S+)/.exec(text);
@@ -97,6 +97,12 @@ export function liveText(newestFirst: { itemId: string; delta: string }[]): stri
   const text = newestFirst.filter((d) => d.itemId === current).reverse().map((d) => d.delta).join("");
   const end = Math.max(text.lastIndexOf(" "), text.lastIndexOf("\n"));
   return end > 0 ? text.slice(0, end).trimEnd() : "";
+}
+
+/** `/new …` asks for a fresh thread; anything else continues the chat's current one. */
+export function parseTask(text: string): { fresh: boolean; text: string } {
+  const match = /^\/(?:new|nove|nové)(?:\s+|$)/i.exec(text);
+  return match ? { fresh: true, text: text.slice(match[0].length).trim() } : { fresh: false, text };
 }
 
 export const parseIds = (list: string): number[] =>

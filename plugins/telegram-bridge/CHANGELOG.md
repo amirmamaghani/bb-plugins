@@ -4,3 +4,5 @@
 
 - First release: group pairing, send and ask from threads, tasks by mention, private messages for listed user IDs, owner rules and outgoing secret filter.
 - Typing indicator while the agent works, with its reply streamed into one message that the final result replaces.
+- A chat's tasks continue one thread; `/new` starts another, and `bb telegram-bridge connect` attaches an existing thread.
+- Fixed streaming, which asked bb for more events than it returns.
