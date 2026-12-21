@@ -30,6 +30,10 @@
     {
       "name": "telegram-bridge",
       "source": "./plugins/telegram-bridge"
+    },
+    {
+      "name": "code-server",
+      "source": "./plugins/code-server"
     }
   ]
 }

@@ -1,0 +1,58 @@
+{
+  "name": "bb-plugin-code-server",
+  "version": "0.1.0",
+  "description": "Shows code-server in BB's side panel, opened on the folder of the thread's environment, so the editor follows the active project and worktree.",
+  "license": "MIT",
+  "author": "amirmamaghani",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amirmamaghani/bb-plugins.git",
+    "directory": "plugins/code-server"
+  },
+  "homepage": "https://github.com/amirmamaghani/bb-plugins/tree/main/plugins/code-server",
+  "keywords": [
+    "bb-plugin",
+    "code-server",
+    "vscode",
+    "editor"
+  ],
+  "type": "module",
+  "engines": {
+    "bb": ">=0.48",
+    "bbPluginSdk": ">=0.6.94"
+  },
+  "bb": {
+    "name": "Code Server",
+    "description": "Shows code-server in BB's side panel, opened on the folder of the thread's environment, so the editor follows the active project and worktree.",
+    "branding": {
+      "icon": "Code"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "bb plugin build"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "better-sqlite3": "^12.0.0",
+    "cron-parser": "^5.5.0",
+    "hono": "^4.11.9",
+    "typescript": "^5.7.0",
+    "@pierre/diffs": "~1.7.2",
+    "@radix-ui/react-popover": "^1.3.2",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.7.3"
+  },
+  "bbMarketplace": {
+    "category": "file-viewers-and-editors"
+  }
+}

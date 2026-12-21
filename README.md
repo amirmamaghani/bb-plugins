@@ -11,6 +11,7 @@ Plugins for [BB](https://getbb.app), plus a small marketplace that lists them.
 | [Higgsfield Generate](plugins/higgsfield-generate) | Lets agents generate images and videos with Higgsfield, with a price check, credit limits and a spend ledger. |
 | [Remotion](plugins/remotion) | Lets agents create and render Remotion video projects, with Remotion Studio on loopback. |
 | [Telegram Bridge](plugins/telegram-bridge) | Agents post to a private Telegram group, ask people there, and take tasks by mention. |
+| [Code Server](plugins/code-server) | Shows code-server in the side panel, opened on the thread environment's folder so it follows the active project. |
 
 ## Install
 
