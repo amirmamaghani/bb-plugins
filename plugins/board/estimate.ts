@@ -34,6 +34,8 @@ export type Question = {
   answeredAt?: string;
   /** The answer's words; none when the question was closed without them. */
   answer?: string;
+  /** What was answered before the question was opened again, oldest first. */
+  earlier?: { answer: string; at: string }[];
 };
 export type Board = { tasks: Task[]; questions: Question[] };
 
@@ -124,6 +126,29 @@ export const QUESTION_ID = /^\d{1,6}$/;
 export function reply(id: string, words: string): string {
   if (!QUESTION_ID.test(id)) throw new Error(`"${id}" is not a question's number.`);
   return `${id}. ${words.trim()}`;
+}
+
+/**
+ * A question asked under a number: a new one, an open one in new words, or an answered one opened again, whose answer
+ * joins what was said before (the last five). The asking side decides that an answer did not decide; the task and
+ * the thread stay as they were unless the call names others.
+ */
+export function opened(
+  was: Question | undefined,
+  ask: { id: string; words: string; task?: string; thread?: string },
+  board: string,
+  at: string,
+): Question {
+  const answer = was?.answeredAt && was.answer ? [{ answer: was.answer, at: was.answeredAt }] : [];
+  const earlier = [...(was?.earlier ?? []), ...answer].slice(-5);
+  return {
+    id: ask.id,
+    words: ask.words,
+    task: ask.task ?? was?.task,
+    thread: ask.thread ?? was?.thread ?? board,
+    askedAt: was && !was.answeredAt ? was.askedAt : at,
+    ...(earlier.length ? { earlier } : {}),
+  };
 }
 
 /** Each project's dispatcher: the thread whose board the project's other threads write to. */

@@ -1,7 +1,7 @@
 // node --test estimate.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boardFor, briefing, estimate, ordered, progress, reply, said, taken, type Question, type Step, type Task } from "./estimate.ts";
+import { boardFor, briefing, estimate, opened, ordered, progress, reply, said, taken, type Question, type Step, type Task } from "./estimate.ts";
 
 const NOW = new Date("2026-12-29T14:00:00Z");
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
@@ -126,4 +126,31 @@ test("what a thread's agent is told: nothing without a dispatcher, the role in t
   assert.match(worker, /bb board step <task> <step> --note/);
   assert.match(worker, /goes to the dispatcher, not to the owner/);
   assert.ok(worker.length < 600);
+});
+
+test("asking an answered number opens the question again: the answer joins what was said before, and its task waits again", () => {
+  const first = opened(undefined, { id: "7", words: "Add it?", task: "t" }, "thr_d", ago(30));
+  assert.deepEqual(first, { id: "7", words: "Add it?", task: "t", thread: "thr_d", askedAt: ago(30) });
+  // an open question in new words keeps its place in time, its task and its thread
+  assert.deepEqual(opened({ ...first, thread: "thr_w" }, { id: "7", words: "Add it now?" }, "thr_d", ago(20)), {
+    ...first,
+    words: "Add it now?",
+    thread: "thr_w",
+  });
+  const answered: Question = { ...first, thread: "thr_w", answeredAt: ago(10), answer: "What does it cost?" };
+  assert.equal(estimate(task([{ name: "build", minutes: 5, state: "todo" }]), NOW, [answered]).kind, "idle");
+  const again = opened(answered, { id: "7", words: "It costs nothing. Add it?" }, "thr_d", ago(5));
+  assert.deepEqual(again, {
+    id: "7",
+    words: "It costs nothing. Add it?",
+    task: "t",
+    thread: "thr_w",
+    askedAt: ago(5),
+    earlier: [{ answer: "What does it cost?", at: ago(10) }],
+  });
+  assert.deepEqual(estimate(task([{ name: "build", minutes: 5, state: "todo" }]), NOW, [again]), { kind: "waiting", for: ["7"] });
+  // a second round keeps both, oldest first; a close without words leaves nothing to keep
+  const twice = opened({ ...again, answeredAt: ago(3), answer: "And who pays?" }, { id: "7", words: "Nobody. Add it?" }, "thr_d", ago(2));
+  assert.deepEqual(twice.earlier?.map((e) => e.answer), ["What does it cost?", "And who pays?"]);
+  assert.deepEqual(opened({ ...twice, answeredAt: ago(1) }, { id: "7", words: "Add it?" }, "thr_d", ago(0)).earlier, twice.earlier);
 });

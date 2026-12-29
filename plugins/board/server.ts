@@ -21,6 +21,7 @@ import {
   briefing,
   clock,
   min,
+  opened,
   ordered,
   said,
   taken,
@@ -72,6 +73,7 @@ export const rpcContract = defineRpcContract({
           askedAt: z.string(),
           answeredAt: z.string().optional(),
           answer: z.string().optional(),
+          earlier: z.array(z.object({ answer: z.string(), at: z.string() })).optional(),
         }),
       ),
     }),
@@ -156,6 +158,8 @@ function lines(task: Task, e: Estimate): string {
 /** A question as one line of plain text. */
 const asked = (q: Question, board: string) =>
   `  ${q.id}  ${q.words}${q.task ? ` · task ${q.task}` : ""}${q.thread === board ? "" : ` · answer to ${q.thread}`}`;
+/** Under an open question: what was answered before it was opened again. */
+const before = (q: Question) => (q.earlier ?? []).map((e) => `     said before: ${e.answer} · ${clock(new Date(e.at), "en")}`);
 const answered = (q: Question) =>
   `  ${q.id}  ${q.answer ?? "closed without an answer"} · ${clock(new Date(q.answeredAt ?? q.askedAt), "en")}`;
 
@@ -383,7 +387,7 @@ export default function plugin(bb: BbPluginApi) {
         }),
         ask: cliCommand({
           summary:
-            "Ask the owner a question: it shows on top of the board with a field for the answer, and the task it names waits for it; safe to repeat",
+            "Ask the owner a question: it shows on top of the board with a field for the answer, and the task it names waits for it; safe to repeat. An answered number opens again, with what was answered before under it",
           positionals: [number, { name: "words", description: "The question, at most 300 characters", variadic: true }],
           options: {
             task: { type: "string", placeholder: "task-id", description: "The task that waits for the answer" },
@@ -397,30 +401,29 @@ export default function plugin(bb: BbPluginApi) {
           async run({ positionals, options }, ctx) {
             const thread = await boardOf(options.board, ctx);
             const parsed = z
-              .object({ id: questionId, words: words(300), thread: z.string().regex(THREAD, A_THREAD) })
-              .safeParse({ id: positionals.id, words: positionals.words.join(" "), thread: options.thread ?? thread });
+              .object({ id: questionId, words: words(300), thread: z.string().regex(THREAD, A_THREAD).optional() })
+              .safeParse({ id: positionals.id, words: positionals.words.join(" "), thread: options.thread });
             if (!parsed.success)
               return refuse(
                 `The question is not as it should be:\n${z.prettifyError(parsed.error)}`,
                 'bb board ask <number> <words> [--task <task-id>] [--thread <thread-id>], such as: bb board ask 7 "Add the lint layer to the checks?"',
               );
-            const next: Question = { ...parsed.data, task: options.task, askedAt: new Date().toISOString() };
-            await write(thread, (b) => {
+            const after = await write(thread, (b) => {
+              const was = b.questions.find((q) => q.id === parsed.data.id);
+              const next = opened(was, { ...parsed.data, task: options.task }, thread, new Date().toISOString());
               if (next.task !== undefined && !b.tasks.some((t) => t.id === next.task)) noTask(next.task, thread, b.tasks);
-              const was = b.questions.find((q) => q.id === next.id);
-              if (was?.answeredAt)
-                refuse(`Question ${was.id} is answered already (${was.answer ?? "closed without words"}).`, "Ask again under another number.");
-              const open = b.questions.filter((q) => !q.answeredAt);
-              if (!was && open.length >= MAX_QUESTIONS)
+              // An open question is put in new words where it stands; an answered one leaves the answered and opens last.
+              const reworded = was !== undefined && !was.answeredAt;
+              const rest = b.questions.filter((q) => reworded || q !== was);
+              const open = rest.filter((q) => !q.answeredAt);
+              if (!reworded && open.length >= MAX_QUESTIONS)
                 refuse(`The board holds ${MAX_QUESTIONS} open questions already.`, "Close one with `bb board close <number>`.");
               // The board keeps what is open and the last answered ones, oldest first.
-              const kept = [...b.questions.filter((q) => q.answeredAt).slice(-MAX_QUESTIONS), ...open];
-              return {
-                tasks: b.tasks,
-                questions: was ? kept.map((q) => (q === was ? { ...next, askedAt: was.askedAt } : q)) : [...kept, next],
-              };
+              const kept = [...rest.filter((q) => q.answeredAt).slice(-MAX_QUESTIONS), ...open];
+              return { tasks: b.tasks, questions: reworded ? kept.map((q) => (q === was ? next : q)) : [...kept, next] };
             });
-            return { exitCode: 0, stdout: asked(next, thread).trimStart() };
+            const q = after.questions.find((x) => x.id === parsed.data.id);
+            return { exitCode: 0, stdout: q ? [asked(q, thread).trimStart(), ...before(q)].join("\n") : "" };
           },
         }),
         close: cliCommand({
@@ -489,7 +492,7 @@ export default function plugin(bb: BbPluginApi) {
             const open = b.questions.filter((q) => !q.answeredAt);
             const today = b.questions.filter((q) => q.answeredAt && new Date(q.answeredAt).toDateString() === now.toDateString());
             const parts = [
-              ...(open.length ? ["Open questions", ...open.map((q) => asked(q, thread))] : []),
+              ...(open.length ? ["Open questions", ...open.flatMap((q) => [asked(q, thread), ...before(q)])] : []),
               ...ordered(b, now).map((x) => lines(x.task, x.e)),
               ...(today.length ? ["Answered today", ...today.map(answered)] : []),
             ];

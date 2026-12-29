@@ -33,7 +33,7 @@ Nothing in `app.tsx` is styled by eye. Every role takes the component or the cla
 | The current step's note | `activityMetaClass("active")`, `text-xs`, under the name | the workflow panel's agent line |
 | Thread link and its live state | host `UrlLink`, `ThreadTitle` and `experimental_ThreadStatusGlyph`; `min-w-0 max-w-44 text-2xs text-subtle-foreground [flex-shrink:9999]`; `rounded-sm underline underline-offset-2 hover:text-foreground` with its focus ring | the Info row's context; the underline from `expandable-text` |
 | Question: number, words, field, button | vendored `Pill` (outline, sm); `min-w-0 break-words text-xs text-foreground`; host `experimental_VoiceInputTextarea` with the form's class set and heights; vendored `Button` (sm) | BB's question form |
-| Task on main, answered question | the step's line; `CircleCheck` in `text-success/70`; hash in `whitespace-nowrap font-mono text-2xs text-subtle-foreground/80` | the workflow panel's completed phase and agent line |
+| Task on main, answered question, what was answered before a question was opened again | the step's line; `CircleCheck` in `text-success/70`; hash in `whitespace-nowrap font-mono text-2xs text-subtle-foreground/80` | the workflow panel's completed phase and agent line |
 | Fold control | vendored `Button` (ghost, sm, `h-7 px-2 text-xs`), `ChevronDown` in `size-3 shrink-0 text-subtle-foreground transition-transform duration-200` | the workflow panel's "open" control and phase chevron |
 | Line between blocks | `my-4 h-px bg-border-seam` | the workflow run panel |
 | Empty state | vendored `EmptyState` | BB's registry |

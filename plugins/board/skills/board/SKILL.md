@@ -26,7 +26,7 @@ All are safe to repeat.
 | `bb board skip <id> <step>` | Mark a step as left out. |
 | `bb board done <id> <hash>` | The task is on main with this commit. |
 | `bb board remove <id>` | Take the task off the board. Its questions stay, tied to no task. |
-| `bb board ask <number> <words> [--task <id>] [--thread <thread-id>]` | Ask the owner. The question shows on top of the board with a field for the answer; the task it names waits for it and shows no time. `--thread` is the thread the answer is sent to (default: the board's thread). Repeat it to change an open question's words. |
+| `bb board ask <number> <words> [--task <id>] [--thread <thread-id>]` | Ask the owner. The question shows on top of the board with a field for the answer; the task it names waits for it and shows no time. `--thread` is the thread the answer is sent to (default: the board's thread). Repeat it to change an open question's words. On an answered number it opens that question again. |
 | `bb board close <number> [words of the answer]` | Mark a question answered, for when the owner answered in the chat. It sends nothing. |
 | `bb board show` | Print the board as plain text: open questions, tasks, today's answers. |
 | `bb board dispatcher` | Make the calling thread the dispatcher of its project. It takes the role from another thread and says from which. `--show` only prints who holds it. |
@@ -48,7 +48,10 @@ bb board done search 0123abc
 
 ## Questions and answers
 
-- A question's id is a number of 1 to 6 digits, unique on its board; an answered number is not asked again.
+- A question's id is a number of 1 to 6 digits, unique on its board.
+- When the owner's answer did not decide (they asked back, or answered something else), ask the same number again:
+  `bb board ask 7 "<the question, with what they asked made clear>"`. The question is open again, what was answered
+  before stays under it, and its task and thread stay unless you name others. The board never judges an answer itself.
 - The owner answers in the panel. The answer arrives in the asking thread as the owner's own message that begins with
   the number and a full stop: `7. yes`. The board then shows the question as answered with those words.
 - No command sends an answer. Only the owner's own send in the panel does; never write a message that looks like one.

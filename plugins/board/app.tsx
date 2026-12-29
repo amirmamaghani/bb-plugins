@@ -232,6 +232,8 @@ function Ask({ q, answering }: { q: Question; answering: Answering }) {
   const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const words = (answering.drafts[q.id] ?? "").trim();
+  // A question opened again is a new asking: its answer is a new message.
+  const asking = `${q.id} ${q.askedAt}`;
 
   const send = async () => {
     if (busy || speaking || !words) return;
@@ -239,13 +241,13 @@ function Ask({ q, answering }: { q: Question; answering: Answering }) {
     setError(null);
     try {
       // The one place an answer leaves from. A message that was sent is never sent again: a repeat only records it.
-      if (!answering.sent.has(q.id)) {
+      if (!answering.sent.has(asking)) {
         await sdk.threads.send({
           threadId: q.thread,
           mode: "queue-if-active",
           input: [{ type: "text", text: reply(q.id, words), mentions: [] }],
         });
-        answering.sent.add(q.id);
+        answering.sent.add(asking);
       }
     } catch (cause) {
       setError(`${T.unsent} ${told(cause)}`);
@@ -275,10 +277,23 @@ function Ask({ q, answering }: { q: Question; answering: Answering }) {
       <span className="min-w-0 break-words text-xs text-foreground">{q.words}</span>
     </div>
   );
+  // What was answered before the question was opened again: the lines of the answered list.
+  const before = q.earlier?.length ? (
+    <div className="mt-2">
+      <div className="-mx-2">
+        <div className="flex min-w-0 flex-col">
+          {q.earlier.map((e) => (
+            <Line key={e.at} state="completed" icon="Check" name={e.answer} figure={clock(new Date(e.at), LANG)} />
+          ))}
+        </div>
+      </div>
+    </div>
+  ) : null;
   if (!answering.own)
     return (
       <div className="min-w-0">
         {head}
+        {before}
         <div className="mt-3 flex shrink-0 items-center justify-between gap-2">
           <ThreadLink thread={q.thread} />
         </div>
@@ -287,6 +302,7 @@ function Ask({ q, answering }: { q: Question; answering: Answering }) {
   return (
     <fieldset disabled={busy} className="min-w-0">
       {head}
+      {before}
       <VoiceInputTextarea
         aria-label={T.answerTo(q.id)}
         value={answering.drafts[q.id] ?? ""}

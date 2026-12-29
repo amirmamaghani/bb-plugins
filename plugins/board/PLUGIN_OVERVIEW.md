@@ -3,7 +3,7 @@ A live board of what your agents are working on. One thread, the dispatcher, han
 ## What you get
 
 - A **Tasks** tab in the side panel of the dispatcher's thread from the start, and to read in every other thread of the same project while the board holds something.
-- Open questions on top. Type an answer and press **Send**: it goes to the thread that asked as your own message, starting with the question's number.
+- Open questions on top. Type an answer and press **Send**: it goes to the thread that asked as your own message, starting with the question's number. A question the dispatcher asks again shows what you already said under it.
 - For each task: a progress bar, its steps with the one happening now, the live state of every thread a step names (the glyph BB's own thread list draws), and an estimate worked out from the steps' minutes.
 - What reached main today and what you answered today, folded.
 - English and Slovak, chosen by your browser's language.
