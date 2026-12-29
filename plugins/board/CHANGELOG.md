@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- The step happening now shows the state of its thread: **working** while the thread's turn runs, **waiting** once the turn has ended, with the time and what the thread said (the note it wrote in that turn, else the first sentence of its last message), and **failed** when the turn failed. The **unconfirmed** mark of 0.3.0 is gone.
+- A thread that holds a step is also told to write what it waits for before it ends a turn.
+- The dispatcher is told, once a step, only of a failed turn and of a turn that left no words at all, no longer of every turn that ends on a running step.
+- A note another thread writes on a waiting step no longer makes the step look as if its thread worked.
+
 ## 0.3.0
 
 - A step whose thread ended its turn while the step was still marked as running shows as **unconfirmed**, with the time the thread stopped, and the dispatcher is told once. The mark goes when the thread works again or the step moves; no step is moved by the plugin.

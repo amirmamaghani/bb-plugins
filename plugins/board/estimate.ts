@@ -1,6 +1,7 @@
 // The board's shapes and its pure rules: when a task reaches main, which task waits for an answer, the order, the
 // text of an answer, whose board a project's threads write to, what a thread that holds a step is told, and what
-// a thread's ended turn does to its step. No imports: the server, the page and the test share this file.
+// a thread's turns do to its step: it works while a turn runs, and waits, with the thread's own words, once the turn
+// has ended. No imports: the server, the page and the test share this file.
 
 export type Step = {
   name: string;
@@ -9,15 +10,19 @@ export type Step = {
   /** How long it is expected to take. */
   minutes?: number;
   state: "todo" | "now" | "done" | "skipped";
-  /** What is happening, in a few words. */
+  /** What is happening, in a few words: typed, or the first sentence of its thread's last message when the thread ended a turn without typing any. */
   note?: string;
   /** Stamped by the plugin, never typed. */
   startedAt?: string;
   endedAt?: string;
-  /** Its thread ended a turn while the step was happening: unconfirmed until the thread works again or the step moves. */
+  /** Its thread ended a turn at this time while the step was happening: the step waits until the thread works again. */
   stoppedAt?: string;
-  /** The dispatcher was told of that, once a step. */
-  told?: boolean;
+  /** That turn failed. */
+  failed?: boolean;
+  /** Its own thread wrote the note in the turn that runs now. */
+  noted?: boolean;
+  /** What the dispatcher was told of the step, once each: that its thread's turn left no words, or that it failed. */
+  told?: boolean | "failed";
   /** The step's thread was told its commands, once a step. */
   briefed?: boolean;
 };
@@ -49,8 +54,10 @@ export type Estimate =
   | { kind: "main"; hash: string; at: Date }
   /** The numbers of the open questions the task waits for. */
   | { kind: "waiting"; for: string[] }
-  /** The thread of the step happening now ended its turn at `at`, and nobody has said since what became of the step. */
-  | { kind: "unconfirmed"; at: Date }
+  /** The turn of the thread of the step happening now failed at `at`. */
+  | { kind: "failed"; at: Date }
+  /** The thread of the step happening now ended its turn at `at` and waits; the step's note says for what. */
+  | { kind: "paused"; at: Date }
   /** A step still ahead has no expected length. */
   | { kind: "unknown" }
   /** The step happening now is `by` minutes past its time; `then` minutes of steps follow it. */
@@ -61,16 +68,21 @@ export type Estimate =
 
 const MINUTE = 60_000;
 
+/** What a step happening now is at when its thread does not work: it waits, or the thread's turn failed. */
+export const halt = (step: Step | undefined): Extract<Estimate, { kind: "paused" | "failed" }> | undefined =>
+  step?.state === "now" && step.stoppedAt ? { kind: step.failed ? "failed" : "paused", at: new Date(step.stoppedAt) } : undefined;
+
 /**
  * When a task reaches main: what is left of the step happening now, never below zero, and the steps still to do.
- * A task with an open question waits for the decision and has no time; neither has one whose thread stopped.
+ * A task with an open question waits for the decision and has no time; neither has one whose thread waits or failed.
  */
 export function estimate(task: Task, now: Date, questions: readonly Question[] = []): Estimate {
   if (task.main) return { kind: "main", hash: task.main.hash, at: new Date(task.main.at) };
   const asked = questions.filter((q) => q.task === task.id && !q.answeredAt);
   if (asked.length) return { kind: "waiting", for: asked.map((q) => q.id) };
   const current = task.steps.find((s) => s.state === "now");
-  if (current?.stoppedAt) return { kind: "unconfirmed", at: new Date(current.stoppedAt) };
+  const stop = halt(current);
+  if (stop) return stop;
   const ahead = task.steps.filter((s) => s.state === "todo");
   if ((current && current.minutes === undefined) || ahead.some((s) => s.minutes === undefined))
     return { kind: "unknown" };
@@ -106,8 +118,10 @@ export function said(e: Estimate, lang: Lang): string {
       return `${sk ? "na maine" : "on main"} ${e.hash} · ${clock(e.at, lang)}`;
     case "waiting":
       return `${sk ? "čaká na rozhodnutie" : "waits for a decision"}: ${e.for.join(", ")}`;
-    case "unconfirmed":
-      return sk ? `nepotvrdené · vlákno skončilo o ${clock(e.at, lang)}` : `unconfirmed · its thread stopped at ${clock(e.at, lang)}`;
+    case "failed":
+      return sk ? `zlyhalo o ${clock(e.at, lang)}` : `failed at ${clock(e.at, lang)}`;
+    case "paused":
+      return sk ? `čaká od ${clock(e.at, lang)}` : `waiting since ${clock(e.at, lang)}`;
     case "unknown":
       return sk ? "bez odhadu" : "no estimate";
     case "late":
@@ -121,10 +135,13 @@ export function said(e: Estimate, lang: Lang): string {
   }
 }
 
-const RANK = { unconfirmed: 0, late: 1, eta: 2, unknown: 3, idle: 4, waiting: 5, main: 6 } as const;
+const RANK = { failed: 0, late: 1, eta: 2, unknown: 3, paused: 4, idle: 5, waiting: 6, main: 7 } as const;
 const weight = (e: Estimate) => (e.kind === "eta" ? e.minutes : e.kind === "late" ? -e.by : 0);
 
-/** What nobody confirmed on top, then tasks in progress, the soonest first, then those that wait for a decision, then those on main. */
+/**
+ * A failed turn on top, then tasks in progress, the soonest first, then those whose thread waits, those nobody is on,
+ * those that wait for a decision, and those on main.
+ */
 export const ordered = (board: Board, now: Date) =>
   board.tasks
     .map((task) => ({ task, e: estimate(task, now, board.questions) }))
@@ -213,29 +230,81 @@ export const briefed = (board: Board, thread: string) =>
   each(board, (task, step) => step.thread === thread && !step.briefed && stepAt(task) === step, (step) => ({ ...step, briefed: true }));
 
 /**
- * A thread ended its turn: each step of it that is happening now is unconfirmed from `at`. `tell` are the steps the
- * dispatcher has not been told of. The plugin moves no step because of it: what became of the step is for a thread to say.
+ * A thread's last message as the words of its step: the first sentence of its first line of prose (of a heading or
+ * a table's row when it has no other), without the marks of its markup, no longer than a note.
  */
-export function halted(board: Board, thread: string, at: string): { board: Board; tell: Held[] } {
+export function gist(text: string | null | undefined): string | undefined {
+  const lines = (text ?? "").split("\n").map((l) => l.trim()).filter((l) => l.replace(/[\s#>*|`-]/g, ""));
+  const line = (lines.find((l) => !/^[#|]/.test(l)) ?? lines[0])?.replace(/\*\*|^[\s#>*|-]+/g, "").trim();
+  const first = line?.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? line;
+  return first && first.length > 200 ? `${first.slice(0, 199)}…` : first;
+}
+
+/** What a step keeps while it stays the step happening now with the same thread. */
+export const marks = ({ stoppedAt, failed, noted, told, briefed }: Step) => ({ stoppedAt, failed, noted, told, briefed });
+
+/**
+ * The task at a step: earlier steps are done, the step begins now (once), later steps are to do again. `by` is the
+ * thread that says so: a note counts as said by the step's thread only when that thread wrote it. Said again of the
+ * step happening now, it changes nothing of whether its thread works: only the thread's own turns do.
+ */
+export function moved(task: Task, i: number, o: { note?: string; thread?: string; minutes?: number }, at: string, by?: string): Task {
+  const steps = task.steps.map((s, k): Step => {
+    if (k !== i && s.state === "skipped") return s;
+    if (k < i) return { name: s.name, thread: s.thread, minutes: s.minutes, note: s.note, startedAt: s.startedAt, state: "done", endedAt: s.endedAt ?? at };
+    if (k > i) return { name: s.name, thread: s.thread, minutes: s.minutes, state: "todo" };
+    const thread = o.thread ?? s.thread;
+    const on = s.state === "now" && thread === s.thread;
+    return {
+      name: s.name,
+      thread,
+      minutes: o.minutes ?? s.minutes,
+      state: "now",
+      note: o.note ?? (on ? s.note : undefined),
+      startedAt: (on && s.startedAt) || at,
+      ...(on ? marks(s) : {}),
+      ...(o.note !== undefined && by !== undefined && by === thread ? { noted: true } : {}),
+    };
+  });
+  return { id: task.id, title: task.title, steps };
+}
+
+/**
+ * A thread's turn ended: each step of it that is happening now waits from `at`, with what the thread said: the note
+ * it wrote in that turn, else the first sentence of its last message, else the note the step had. A failed turn
+ * marks the step as failed. `tell` are the steps the dispatcher hears of, once each: those of a failed turn, and
+ * those of a turn that left no words at all. The plugin moves no step because of it.
+ */
+export function halted(board: Board, thread: string, at: string, end: { words?: string | null; failed?: boolean } = {}): { board: Board; tell: Held[] } {
+  const words = gist(end.words);
+  const news = (step: Step) => (end.failed ? step.told !== "failed" : !step.noted && !words && !step.told);
   const next = each(
     board,
     (task, step) => !task.main && step.state === "now" && step.thread === thread && !step.stoppedAt,
-    (step) => ({ ...step, stoppedAt: at, told: true }),
+    (step) => {
+      const { noted, ...rest } = step;
+      return {
+        ...rest,
+        stoppedAt: at,
+        ...(end.failed ? { failed: true } : !noted && words ? { note: words } : {}),
+        ...(news(step) ? { told: end.failed ? ("failed" as const) : true } : {}),
+      };
+    },
   );
-  return { board: next.board, tell: next.held.filter((h) => !h.step.told) };
+  return { board: next.board, tell: next.held.filter((h) => news(h.step)) };
 }
 
-/** A thread works again: its steps are no longer unconfirmed. */
+/** A thread works again: its steps are working again. */
 export const resumed = (board: Board, thread: string) =>
-  each(board, (_, step) => step.thread === thread && step.stoppedAt !== undefined, ({ stoppedAt: _, ...step }) => step).board;
+  each(board, (_, step) => step.thread === thread && step.stoppedAt !== undefined, ({ stoppedAt: _, failed: __, ...step }) => step).board;
 
 /** What the thread of a step is told: the exact commands. The names are data an agent typed, so they are quoted. */
 export const orders = ({ task, step, n }: Held) =>
-  `Task board: you hold step ${n} (${JSON.stringify(step.name)}) of task ${task.id} (${JSON.stringify(task.title)}). When you begin it: \`bb board step ${task.id} ${n}\`. What you are at, whenever it changes: \`bb board step ${task.id} ${n} --note "<a few words>"\`. When the task is on main: \`bb board done ${task.id} <hash>\`.`;
+  `Task board: you hold step ${n} (${JSON.stringify(step.name)}) of task ${task.id} (${JSON.stringify(task.title)}). When you begin it: \`bb board step ${task.id} ${n}\`. What you are at, whenever it changes: \`bb board step ${task.id} ${n} --note "<a few words>"\`. Before you end a turn with the step unfinished, write what you wait for with that same command: the board shows it as the step's state. When the task is on main: \`bb board done ${task.id} <hash>\`.`;
 
-/** What the dispatcher is told when a thread ended its turn on a step that is still marked as happening. */
-export const alarm = ({ task, step, n }: Held, thread: string, at: Date) =>
-  `Task board: thread ${thread} ended its turn at ${clock(at, "en")} while step ${n} (${JSON.stringify(step.name)}) of task ${task.id} is still marked as happening now; the board shows it as unconfirmed. If the step is finished, move the task on: \`bb board step ${task.id} <next step>\` once that step's thread has begun, or \`bb board done ${task.id} <hash>\`. If the thread only waits and works on, do nothing: the mark goes when it works again. This is the board's own notice, sent once for this step.`;
+/** What the dispatcher is told of a step whose thread's turn failed, or ended with no words the board can show. */
+export const alarm = ({ task, step, n }: Held, thread: string, at: Date, failed?: boolean) =>
+  `Task board: ${failed ? `the turn of thread ${thread} failed` : `thread ${thread} ended its turn`} at ${clock(at, "en")} on step ${n} (${JSON.stringify(step.name)}) of task ${task.id}${failed ? "; the board shows the step as failed" : " and said nothing the board can show; the step shows as waiting since then"}. This is the board's own notice, sent once for this step.`;
 
 /**
  * What a thread's agent is told when its session starts, as short as it can be: the dispatcher its role, a thread

@@ -3,8 +3,8 @@
 // dispatcher has the tab from the start; the project's other threads see the dispatcher's board, to read only.
 // Nothing is styled by eye: every class set is the one a panel of bb's own gives the same role (the table: README.md).
 // It lives without anyone writing to it: the clock moves the estimates, each thread a step names shows the state
-// bb itself reports for it, and a step whose thread ended its turn shows as unconfirmed (the server marks it).
-// The plugin never moves a step because of a thread's state.
+// bb itself reports for it, and the step happening now is working while its thread's turn runs and waits, with the
+// thread's own words, once the turn has ended (the server marks it). The plugin never moves a step because of that.
 //
 // An answer is sent here and nowhere else: the owner types it and presses send, and bb's frontend client, which
 // runs with the owner's own session, puts it into the asking thread as their message. The server cannot send one.
@@ -46,6 +46,7 @@ import {
   type Step,
   type Task,
   clock,
+  halt,
   min,
   ordered,
   progress,
@@ -70,7 +71,6 @@ const T = {
     answerTo: (id: string) => `Answer to question ${id}`,
     stepsDone: (done: number, of: number) => `Steps done: ${done} of ${of}`,
     step: { now: "happening now", todo: "to do", done: "done", skipped: "left out" },
-    stopped: (at: string) => `its thread stopped at ${at}`,
     closed: "closed without an answer",
     empty: "No tasks and no questions.",
     unread: "The board could not be read:",
@@ -91,7 +91,6 @@ const T = {
     answerTo: (id: string) => `Odpoveď na otázku ${id}`,
     stepsDone: (done: number, of: number) => `Hotové kroky: ${done} z ${of}`,
     step: { now: "práve prebieha", todo: "čaká", done: "hotové", skipped: "vynechané" },
-    stopped: (at: string) => `vlákno skončilo o ${at}`,
     closed: "zavreté bez odpovede",
     empty: "Žiadne úlohy ani otázky.",
     unread: "Tabuľu sa nepodarilo načítať:",
@@ -219,8 +218,11 @@ const STEP: Record<Step["state"], { state: ActivityRowState; icon: string }> = {
   done: { state: "completed", icon: "Check" },
   skipped: { state: "completed", icon: "X" },
 };
-/** A step whose thread ended its turn while the step was happening: nobody has said what became of it. */
-const UNCONFIRMED: { state: ActivityRowState; icon: string } = { state: "pending", icon: "AlertCircle" };
+/**
+ * The step happening now when its thread does not work, as the workflow panel draws an agent that waits for its turn
+ * and one that failed. bb draws nothing of its own for a thread whose turn ended: the words under the step say it.
+ */
+const HALT = { paused: STEP.todo, failed: { state: "failed", icon: "X", iconClassName: "text-destructive/80" } } as const;
 
 /**
  * What a question's field needs from the board: the typed words outlive a live update, and both places a question
@@ -340,8 +342,15 @@ function Ask({ q, answering }: { q: Question; answering: Answering }) {
 function TaskBlock({ task, e, questions, answering }: { task: Task; e: Estimate; questions: Question[]; answering: Answering }) {
   const now = task.steps.find((step) => step.state === "now");
   const when = sentence(said(e, LANG));
-  // What needs a look is said in the warning box: a step past its time, and a step whose thread stopped.
-  const flagged = e.kind === "late" || e.kind === "unconfirmed";
+  // What needs a look is said in a box: a failed turn in the error's, a step past its time in the warning's.
+  const flagged =
+    e.kind === "failed" ? (
+      <Trouble>{when}</Trouble>
+    ) : e.kind === "late" ? (
+      <div role="status" className="rounded-md border border-warning/20 bg-warning/5 px-2.5 py-1.5 text-xs text-warning-text">
+        {when}
+      </div>
+    ) : null;
   const { done, of } = progress(task);
   return (
     <div className="min-w-0">
@@ -353,13 +362,7 @@ function TaskBlock({ task, e, questions, answering }: { task: Task; e: Estimate;
         {now?.thread ? <ThreadLink thread={now.thread} /> : null}
         <span className="ml-auto font-mono">{task.id}</span>
       </div>
-      {flagged ? (
-        <div className="mt-3">
-          <div role="status" className="rounded-md border border-warning/20 bg-warning/5 px-2.5 py-1.5 text-xs text-warning-text">
-            {when}
-          </div>
-        </div>
-      ) : null}
+      {flagged ? <div className="mt-3">{flagged}</div> : null}
       {of === 0 ? null : (
         <div className="mt-3">
           <Progress value={(100 * done) / of} aria-label={T.stepsDone(done, of)} />
@@ -369,17 +372,15 @@ function TaskBlock({ task, e, questions, answering }: { task: Task; e: Estimate;
         <div className="-mx-2">
           <div className="flex min-w-0 flex-col">
             {task.steps.map((step) => {
-              // A step whose thread stopped is not running: no spinner, and the line under it says when the thread stopped.
-              const stopped = step.state === "now" && step.stoppedAt ? T.stopped(clock(new Date(step.stoppedAt), LANG)) : null;
-              const look = stopped ? UNCONFIRMED : STEP[step.state];
-              const under = [stopped, step.state === "now" ? step.note : null].filter(Boolean).join(" · ");
+              // A step whose thread waits is not running: no spinner. The line under it is what its thread said.
+              const stop = halt(step);
+              const under = step.state === "now" ? step.note : null;
               return (
                 <div key={step.name} className="min-w-0">
                   <Line
-                    state={look.state}
-                    icon={look.icon}
+                    {...(stop ? HALT[stop.kind] : STEP[step.state])}
                     name={step.name}
-                    title={`${step.name} · ${stopped ?? T.step[step.state]}`}
+                    title={`${step.name} · ${stop ? said(stop, LANG) : T.step[step.state]}`}
                     figure={step.state === "todo" && step.minutes !== undefined ? min(step.minutes) : undefined}
                   >
                     {step.thread ? <ThreadLink thread={step.thread} /> : null}

@@ -14,9 +14,10 @@ The board shows as the tab **Tasks** in the side panel and follows every change 
 the steps' minutes and the time the current step began; it is never typed. Each thread a step names shows the state
 bb reports for it; the board never moves a step by itself.
 
-When the thread of a running step ends its turn, the step shows as **unconfirmed** ("its thread stopped at 14:05") and
-the dispatcher gets one notice. The mark goes when the thread works again or the step moves. A thread whose background
-work still runs counts as working.
+The step happening now shows the state of its thread. It is **working** while the thread's turn runs and **waiting**
+("waiting since 14:05") once the turn has ended, with what the thread said: the note it wrote in that turn, else the
+first sentence of its last message. A turn that failed shows as **failed**. The dispatcher is told, once a step, only
+of a failed turn and of a turn that left no words at all. A thread whose background work still runs counts as working.
 
 ## Commands
 
@@ -51,8 +52,9 @@ bb board done search 0123abc
 - Mark the step when you begin it, `bb board step <task> <step>`, and say what you are at whenever it changes:
   `bb board step <task> <step> --note "<a few words>"`. A step is begun only when its own thread says so.
 - When the task is on main: `bb board done <task> <hash>`.
-- If your turn ends while your step is still marked as running, the board shows it as unconfirmed and tells the
-  dispatcher. Say in your report what became of the step.
+- Before you end a turn with your step unfinished, write what you wait for with the same command, such as
+  `--note "tests green, waits for review"`. The board shows it as the step's state: waiting, with
+  your words. If you write nothing, it shows the first sentence of your last message instead.
 - A question for the owner goes to the dispatcher, not to the owner directly.
 - Do not run `bb board dispatcher`: it takes the role.
 

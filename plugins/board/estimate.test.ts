@@ -7,8 +7,10 @@ import {
   briefed,
   briefing,
   estimate,
+  gist,
   halted,
   holds,
+  moved,
   opened,
   orders,
   ordered,
@@ -155,9 +157,10 @@ test("what a thread's agent is told: nothing without a dispatcher or an open ste
   assert.match(worker, /`bb board step t 2`/);
   assert.match(worker, /`bb board step t 2 --note "<a few words>"`/);
   assert.match(worker, /`bb board done t <hash>`/);
+  assert.match(worker, /Before you end a turn with the step unfinished, write what you wait for/);
   assert.match(worker, /thread thr_d/);
   assert.match(worker, /goes to the dispatcher, not to the owner/);
-  assert.ok(worker.length < 700);
+  assert.ok(worker.length < 800);
 });
 
 test("asking an answered number opens the question again: the answer joins what was said before, and its task waits again", () => {
@@ -187,45 +190,116 @@ test("asking an answered number opens the question again: the answer joins what 
   assert.deepEqual(opened({ ...twice, answeredAt: ago(1) }, { id: "7", words: "Add it?" }, "thr_d", ago(0)).earlier, twice.earlier);
 });
 
-test("a step whose thread ended its turn is unconfirmed: a state of its own, on top, no growing lateness", () => {
-  const stopped: Step = { name: "build", minutes: 30, state: "now", thread: "thr_w", startedAt: ago(90), stoppedAt: ago(20) };
-  const e = estimate(task([stopped, { name: "landing", minutes: 15, state: "todo" }]), NOW);
-  assert.deepEqual(e, { kind: "unconfirmed", at: new Date(ago(20)) });
-  assert.match(said(e, "en"), /^unconfirmed · its thread stopped at \d\d:\d\d$/);
-  assert.match(said(e, "sk"), /^nepotvrdené · vlákno skončilo o \d\d:\d\d$/);
-  // a decision the task waits for still comes first
-  assert.equal(estimate(task([stopped]), NOW, [asks("7")]).kind, "waiting");
-  const late = task([{ name: "build", minutes: 5, state: "now", startedAt: ago(60) }], { id: "late" });
-  assert.deepEqual(ordered({ tasks: [late, task([stopped])], questions: [] }, NOW).map((row) => row.task.id), ["t", "late"]);
+test("a step whose thread ended its turn waits, one whose turn failed has failed: states of their own, no growing lateness", () => {
+  const waits: Step = { name: "build", minutes: 30, state: "now", thread: "thr_w", startedAt: ago(90), stoppedAt: ago(20) };
+  const e = estimate(task([waits, { name: "landing", minutes: 15, state: "todo" }]), NOW);
+  assert.deepEqual(e, { kind: "paused", at: new Date(ago(20)) });
+  assert.match(said(e, "en"), /^waiting since \d\d:\d\d$/);
+  assert.match(said(e, "sk"), /^čaká od \d\d:\d\d$/);
+  const f = estimate(task([{ ...waits, failed: true }]), NOW);
+  assert.deepEqual(f, { kind: "failed", at: new Date(ago(20)) });
+  assert.match(said(f, "en"), /^failed at \d\d:\d\d$/);
+  assert.match(said(f, "sk"), /^zlyhalo o \d\d:\d\d$/);
+  // a decision the task waits for still comes first; a step that is not happening has no such state
+  assert.equal(estimate(task([waits]), NOW, [asks("7")]).kind, "waiting");
+  assert.equal(estimate(task([{ ...waits, state: "todo" }]), NOW).kind, "idle");
+  // a failed turn on top, work in progress next, then what waits with its thread, then what nobody is on
+  const tasks = [
+    task([{ name: "build", minutes: 30, state: "todo" }], { id: "idle" }),
+    task([waits], { id: "waits" }),
+    task([{ name: "build", minutes: 5, state: "now", startedAt: ago(60) }], { id: "late" }),
+    task([{ ...waits, failed: true }], { id: "failed" }),
+  ];
+  assert.deepEqual(ordered({ tasks, questions: [] }, NOW).map((row) => row.task.id), ["failed", "late", "waits", "idle"]);
 });
 
-test("a thread's turn ends: its running steps are marked, the dispatcher is told once a step; working again takes the mark off", () => {
+const running = (more: Partial<Step> = {}): Step => ({ name: "build", minutes: 30, state: "now", thread: "thr_w", startedAt: ago(40), ...more });
+const first = (board: { tasks: Task[] }) => board.tasks[0]?.steps[0];
+
+test("a turn ends with a note written in it: the step waits with that note, and nobody is told", () => {
+  // the thread says what it waits for with the command it has; only its own word counts as said in the turn
+  const own = moved(task([running()]), 0, { note: "tests green, waits for review" }, ago(12), "thr_w");
+  assert.equal(own.steps[0]?.noted, true);
+  assert.equal(moved(task([running()]), 0, { note: "review asked" }, ago(12), "thr_d").steps[0]?.noted, undefined);
+  assert.equal(moved(task([running()]), 0, {}, ago(12), "thr_w").steps[0]?.noted, undefined);
+  const after = halted({ tasks: [own], questions: [] }, "thr_w", ago(10), { words: "The tests are green. More below." });
+  assert.equal(first(after.board)?.stoppedAt, ago(10));
+  assert.equal(first(after.board)?.note, "tests green, waits for review");
+  assert.equal(first(after.board)?.noted, undefined);
+  assert.deepEqual(after.tell, []);
+});
+
+test("a turn ends with no note: the step waits with the first sentence of the thread's last message; with no message, with its last note, and the dispatcher is told once", () => {
   const board = {
     tasks: [
-      task([{ name: "build", minutes: 30, state: "now", thread: "thr_w", startedAt: ago(40) }]),
+      task([running({ note: "the index query" })]),
       task([{ name: "build", state: "now", thread: "thr_other" }], { id: "u" }),
       task([{ name: "build", state: "todo", thread: "thr_w" }], { id: "v" }),
       task([{ name: "build", state: "done", thread: "thr_w" }], { id: "w", main: { hash: "0123abc", at: ago(5) } }),
     ],
     questions: [],
   };
-  const first = halted(board, "thr_w", ago(10));
-  assert.deepEqual(first.tell.map((h) => [h.task.id, h.n, h.step.name]), [["t", 1, "build"]]);
-  assert.equal(first.board.tasks[0]?.steps[0]?.stoppedAt, ago(10));
-  assert.deepEqual(first.board.tasks.slice(1), board.tasks.slice(1));
-  // nothing of this thread runs: the same board, nobody to tell
+  const spoke = halted(board, "thr_w", ago(10), { words: "## Report\n\n**The build is green.** It waits for a reader.\nMore." });
+  assert.equal(first(spoke.board)?.stoppedAt, ago(10));
+  assert.equal(first(spoke.board)?.note, "The build is green.");
+  assert.deepEqual(spoke.tell, []);
+  // only the thread's own steps that are happening now
+  assert.deepEqual(spoke.board.tasks.slice(1), board.tasks.slice(1));
   assert.equal(halted(board, "thr_none", ago(10)).board, board);
-  assert.equal(halted(first.board, "thr_w", ago(9)).board, first.board);
-  const again = resumed(first.board, "thr_w");
-  assert.equal(again.tasks[0]?.steps[0]?.stoppedAt, undefined);
+  // a turn that left no words at all
+  const silent = halted(board, "thr_w", ago(10), { words: null });
+  assert.equal(first(silent.board)?.stoppedAt, ago(10));
+  assert.equal(first(silent.board)?.note, "the index query");
+  assert.deepEqual(silent.tell.map((h) => [h.task.id, h.n, h.step.name]), [["t", 1, "build"]]);
+  assert.match(alarm(silent.tell[0]!, "thr_w", new Date(ago(10))), /^Task board: thread thr_w ended its turn at \d\d:\d\d on step 1 \("build"\) of task t and said nothing the board can show/);
+  // a step that waits already is not stamped again; a second silent turn on the same step tells nobody
+  assert.equal(halted(silent.board, "thr_w", ago(9)).board, silent.board);
+  assert.deepEqual(halted(resumed(silent.board, "thr_w"), "thr_w", ago(1)).tell, []);
+});
+
+test("a turn fails: the step has failed at that time, its note stays, and the dispatcher is told once", () => {
+  const board = { tasks: [task([running({ note: "the index query", noted: true })])], questions: [] };
+  const failed = halted(board, "thr_w", ago(10), { failed: true });
+  assert.equal(first(failed.board)?.stoppedAt, ago(10));
+  assert.equal(first(failed.board)?.failed, true);
+  assert.equal(first(failed.board)?.note, "the index query");
+  assert.equal(failed.tell.length, 1);
+  assert.match(alarm(failed.tell[0]!, "thr_w", new Date(ago(10)), true), /^Task board: the turn of thread thr_w failed at \d\d:\d\d on step 1 \("build"\) of task t; the board shows the step as failed/);
+  // told of a silent turn before, the dispatcher still hears of the failure; of a second failure it does not
+  const quiet = halted({ tasks: [task([running()])], questions: [] }, "thr_w", ago(20));
+  assert.equal(halted(resumed(quiet.board, "thr_w"), "thr_w", ago(10), { failed: true }).tell.length, 1);
+  assert.deepEqual(halted(resumed(failed.board, "thr_w"), "thr_w", ago(1), { failed: true }).tell, []);
+});
+
+test("the thread works again: its step is working again, and a note said of it by another thread changes nothing of that", () => {
+  const waits = halted({ tasks: [task([running()])], questions: [] }, "thr_w", ago(10), { failed: true }).board;
+  // the dispatcher writes on the waiting step: the thread has not worked, so the step still waits
+  const written = { ...waits, tasks: [moved(waits.tasks[0]!, 0, { note: "review asked" }, ago(5), "thr_d")] };
+  assert.equal(first(written)?.stoppedAt, ago(10));
+  assert.equal(first(written)?.startedAt, ago(40));
+  const again = resumed(written, "thr_w");
+  assert.equal(first(again)?.stoppedAt, undefined);
+  assert.equal(first(again)?.failed, undefined);
+  assert.equal(estimate(again.tasks[0]!, NOW).kind, "late");
   assert.equal(resumed(again, "thr_w"), again);
-  // it stops a second time on the same step: marked again, told no more
-  const second = halted(again, "thr_w", ago(1));
-  assert.equal(second.board.tasks[0]?.steps[0]?.stoppedAt, ago(1));
-  assert.deepEqual(second.tell, []);
-  const words = alarm(first.tell[0]!, "thr_w", new Date(ago(10)));
-  assert.match(words, /^Task board: thread thr_w ended its turn at \d\d:\d\d while step 1 \("build"\) of task t is still marked as happening now/);
-  assert.match(words, /`bb board done t <hash>`/);
+  // another step begins: nothing of the old step's thread goes with it
+  const next = moved(task([running({ stoppedAt: ago(10), noted: true }), { name: "landing", state: "todo", thread: "thr_l" }]), 1, {}, ago(1), "thr_l");
+  assert.deepEqual(next.steps[1], { name: "landing", thread: "thr_l", minutes: undefined, state: "now", note: undefined, startedAt: ago(1) });
+  assert.equal(next.steps[0]?.stoppedAt, undefined);
+});
+
+test("the words of a thread's last message: its first sentence, on one line, no longer than a note", () => {
+  assert.equal(gist("The tests are green. The rest follows."), "The tests are green.");
+  assert.equal(gist("\n\n## Done\n\n```\n- more"), "more");
+  assert.equal(gist("## Done"), "Done");
+  assert.equal(gist("| Check | Result |\n| --- | --- |\n| build | green |\n\nAll of it waits for a reader."), "All of it waits for a reader.");
+  assert.equal(gist("- **Waits** for review, version 1.2.0 is built\nsecond line"), "Waits for review, version 1.2.0 is built");
+  assert.equal(gist("Is it right? Yes."), "Is it right?");
+  assert.equal(gist(null), undefined);
+  assert.equal(gist(" \n---\n "), undefined);
+  const long = gist("word ".repeat(80)) ?? "";
+  assert.equal(long.length, 200);
+  assert.ok(long.endsWith("…"));
 });
 
 test("a thread is told the commands of the step its task is at, once", () => {
@@ -242,7 +316,7 @@ test("a thread is told the commands of the step its task is at, once", () => {
   const told = briefed(board, "thr_w");
   assert.deepEqual(told.held.map((h) => h.task.id), ["t", "u"]);
   assert.deepEqual(briefed(told.board, "thr_w"), { board: told.board, held: [] });
-  assert.equal(orders(told.held[1]!), 'Task board: you hold step 1 ("write") of task u ("Task"). When you begin it: `bb board step u 1`. What you are at, whenever it changes: `bb board step u 1 --note "<a few words>"`. When the task is on main: `bb board done u <hash>`.');
+  assert.equal(orders(told.held[1]!), 'Task board: you hold step 1 ("write") of task u ("Task"). When you begin it: `bb board step u 1`. What you are at, whenever it changes: `bb board step u 1 --note "<a few words>"`. Before you end a turn with the step unfinished, write what you wait for with that same command: the board shows it as the step\'s state. When the task is on main: `bb board done u <hash>`.');
 });
 
 test("done tasks leave the board the next day", () => {
