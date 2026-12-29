@@ -2,8 +2,9 @@
 // each answer, the tasks with their steps, and what reached main and what was answered today. The thread of a project's
 // dispatcher has the tab from the start; the project's other threads see the dispatcher's board, to read only.
 // Nothing is styled by eye: every class set is the one a panel of bb's own gives the same role (the table: README.md).
-// It lives without anyone writing to it: the clock moves the estimates, and each thread a step names shows the state
-// bb itself reports for it. The plugin only shows that state; it never moves a step because of it.
+// It lives without anyone writing to it: the clock moves the estimates, each thread a step names shows the state
+// bb itself reports for it, and a step whose thread ended its turn shows as unconfirmed (the server marks it).
+// The plugin never moves a step because of a thread's state.
 //
 // An answer is sent here and nowhere else: the owner types it and presses send, and bb's frontend client, which
 // runs with the owner's own session, puts it into the asking thread as their message. The server cannot send one.
@@ -60,7 +61,7 @@ const T = {
     tab: "Tasks",
     open: "Open questions",
     tasks: "Tasks",
-    onMain: "On main today",
+    onMain: "Done today",
     answered: "Answered today",
     show: "Show",
     hide: "Hide",
@@ -69,6 +70,7 @@ const T = {
     answerTo: (id: string) => `Answer to question ${id}`,
     stepsDone: (done: number, of: number) => `Steps done: ${done} of ${of}`,
     step: { now: "happening now", todo: "to do", done: "done", skipped: "left out" },
+    stopped: (at: string) => `its thread stopped at ${at}`,
     closed: "closed without an answer",
     empty: "No tasks and no questions.",
     unread: "The board could not be read:",
@@ -80,7 +82,7 @@ const T = {
     tab: "Úlohy",
     open: "Otvorené otázky",
     tasks: "Úlohy",
-    onMain: "Dnes na maine",
+    onMain: "Dnes hotové",
     answered: "Dnes zodpovedané",
     show: "Zobraziť",
     hide: "Skryť",
@@ -89,6 +91,7 @@ const T = {
     answerTo: (id: string) => `Odpoveď na otázku ${id}`,
     stepsDone: (done: number, of: number) => `Hotové kroky: ${done} z ${of}`,
     step: { now: "práve prebieha", todo: "čaká", done: "hotové", skipped: "vynechané" },
+    stopped: (at: string) => `vlákno skončilo o ${at}`,
     closed: "zavreté bez odpovede",
     empty: "Žiadne úlohy ani otázky.",
     unread: "Tabuľu sa nepodarilo načítať:",
@@ -216,6 +219,8 @@ const STEP: Record<Step["state"], { state: ActivityRowState; icon: string }> = {
   done: { state: "completed", icon: "Check" },
   skipped: { state: "completed", icon: "X" },
 };
+/** A step whose thread ended its turn while the step was happening: nobody has said what became of it. */
+const UNCONFIRMED: { state: ActivityRowState; icon: string } = { state: "pending", icon: "AlertCircle" };
 
 /**
  * What a question's field needs from the board: the typed words outlive a live update, and both places a question
@@ -335,6 +340,8 @@ function Ask({ q, answering }: { q: Question; answering: Answering }) {
 function TaskBlock({ task, e, questions, answering }: { task: Task; e: Estimate; questions: Question[]; answering: Answering }) {
   const now = task.steps.find((step) => step.state === "now");
   const when = sentence(said(e, LANG));
+  // What needs a look is said in the warning box: a step past its time, and a step whose thread stopped.
+  const flagged = e.kind === "late" || e.kind === "unconfirmed";
   const { done, of } = progress(task);
   return (
     <div className="min-w-0">
@@ -342,11 +349,11 @@ function TaskBlock({ task, e, questions, answering }: { task: Task; e: Estimate;
         {task.title}
       </h4>
       <div className="mt-2 flex items-center gap-2 text-2xs tabular-nums text-subtle-foreground">
-        {e.kind === "late" ? null : <span className="min-w-0 break-words">{when}</span>}
+        {flagged ? null : <span className="min-w-0 break-words">{when}</span>}
         {now?.thread ? <ThreadLink thread={now.thread} /> : null}
         <span className="ml-auto font-mono">{task.id}</span>
       </div>
-      {e.kind === "late" ? (
+      {flagged ? (
         <div className="mt-3">
           <div role="status" className="rounded-md border border-warning/20 bg-warning/5 px-2.5 py-1.5 text-xs text-warning-text">
             {when}
@@ -361,25 +368,31 @@ function TaskBlock({ task, e, questions, answering }: { task: Task; e: Estimate;
       <div className="mt-3">
         <div className="-mx-2">
           <div className="flex min-w-0 flex-col">
-            {task.steps.map((step) => (
-              <div key={step.name} className="min-w-0">
-                <Line
-                  state={STEP[step.state].state}
-                  icon={STEP[step.state].icon}
-                  name={step.name}
-                  title={`${step.name} · ${T.step[step.state]}`}
-                  figure={step.state === "todo" && step.minutes !== undefined ? min(step.minutes) : undefined}
-                >
-                  {step.thread ? <ThreadLink thread={step.thread} /> : null}
-                </Line>
-                {step.state === "now" && step.note ? (
-                  <div className={activityRowClass("pending", "flex min-w-0 items-center gap-2 text-xs")}>
-                    <span className="size-3.5 shrink-0" aria-hidden />
-                    <span className={activityMetaClass("active", "min-w-0 break-words text-xs")}>{step.note}</span>
-                  </div>
-                ) : null}
-              </div>
-            ))}
+            {task.steps.map((step) => {
+              // A step whose thread stopped is not running: no spinner, and the line under it says when the thread stopped.
+              const stopped = step.state === "now" && step.stoppedAt ? T.stopped(clock(new Date(step.stoppedAt), LANG)) : null;
+              const look = stopped ? UNCONFIRMED : STEP[step.state];
+              const under = [stopped, step.state === "now" ? step.note : null].filter(Boolean).join(" · ");
+              return (
+                <div key={step.name} className="min-w-0">
+                  <Line
+                    state={look.state}
+                    icon={look.icon}
+                    name={step.name}
+                    title={`${step.name} · ${stopped ?? T.step[step.state]}`}
+                    figure={step.state === "todo" && step.minutes !== undefined ? min(step.minutes) : undefined}
+                  >
+                    {step.thread ? <ThreadLink thread={step.thread} /> : null}
+                  </Line>
+                  {under ? (
+                    <div className={activityRowClass("pending", "flex min-w-0 items-center gap-2 text-xs")}>
+                      <span className="size-3.5 shrink-0" aria-hidden />
+                      <span className={activityMetaClass("active", "min-w-0 break-words text-xs")}>{under}</span>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

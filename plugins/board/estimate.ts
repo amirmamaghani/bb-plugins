@@ -1,6 +1,6 @@
 // The board's shapes and its pure rules: when a task reaches main, which task waits for an answer, the order, the
-// text of an answer, and whose board a project's threads write to. No imports: the server, the page and the test
-// share this file.
+// text of an answer, whose board a project's threads write to, what a thread that holds a step is told, and what
+// a thread's ended turn does to its step. No imports: the server, the page and the test share this file.
 
 export type Step = {
   name: string;
@@ -14,6 +14,12 @@ export type Step = {
   /** Stamped by the plugin, never typed. */
   startedAt?: string;
   endedAt?: string;
+  /** Its thread ended a turn while the step was happening: unconfirmed until the thread works again or the step moves. */
+  stoppedAt?: string;
+  /** The dispatcher was told of that, once a step. */
+  told?: boolean;
+  /** The step's thread was told its commands, once a step. */
+  briefed?: boolean;
 };
 export type Task = {
   id: string;
@@ -43,6 +49,8 @@ export type Estimate =
   | { kind: "main"; hash: string; at: Date }
   /** The numbers of the open questions the task waits for. */
   | { kind: "waiting"; for: string[] }
+  /** The thread of the step happening now ended its turn at `at`, and nobody has said since what became of the step. */
+  | { kind: "unconfirmed"; at: Date }
   /** A step still ahead has no expected length. */
   | { kind: "unknown" }
   /** The step happening now is `by` minutes past its time; `then` minutes of steps follow it. */
@@ -55,13 +63,14 @@ const MINUTE = 60_000;
 
 /**
  * When a task reaches main: what is left of the step happening now, never below zero, and the steps still to do.
- * A task with an open question waits for the decision and has no time.
+ * A task with an open question waits for the decision and has no time; neither has one whose thread stopped.
  */
 export function estimate(task: Task, now: Date, questions: readonly Question[] = []): Estimate {
   if (task.main) return { kind: "main", hash: task.main.hash, at: new Date(task.main.at) };
   const asked = questions.filter((q) => q.task === task.id && !q.answeredAt);
   if (asked.length) return { kind: "waiting", for: asked.map((q) => q.id) };
   const current = task.steps.find((s) => s.state === "now");
+  if (current?.stoppedAt) return { kind: "unconfirmed", at: new Date(current.stoppedAt) };
   const ahead = task.steps.filter((s) => s.state === "todo");
   if ((current && current.minutes === undefined) || ahead.some((s) => s.minutes === undefined))
     return { kind: "unknown" };
@@ -97,6 +106,8 @@ export function said(e: Estimate, lang: Lang): string {
       return `${sk ? "na maine" : "on main"} ${e.hash} · ${clock(e.at, lang)}`;
     case "waiting":
       return `${sk ? "čaká na rozhodnutie" : "waits for a decision"}: ${e.for.join(", ")}`;
+    case "unconfirmed":
+      return sk ? `nepotvrdené · vlákno skončilo o ${clock(e.at, lang)}` : `unconfirmed · its thread stopped at ${clock(e.at, lang)}`;
     case "unknown":
       return sk ? "bez odhadu" : "no estimate";
     case "late":
@@ -110,10 +121,10 @@ export function said(e: Estimate, lang: Lang): string {
   }
 }
 
-const RANK = { late: 0, eta: 1, unknown: 2, idle: 3, waiting: 4, main: 5 } as const;
+const RANK = { unconfirmed: 0, late: 1, eta: 2, unknown: 3, idle: 4, waiting: 5, main: 6 } as const;
 const weight = (e: Estimate) => (e.kind === "eta" ? e.minutes : e.kind === "late" ? -e.by : 0);
 
-/** Tasks in progress first, the soonest on top, then those that wait for a decision, then those on main. */
+/** What nobody confirmed on top, then tasks in progress, the soonest first, then those that wait for a decision, then those on main. */
 export const ordered = (board: Board, now: Date) =>
   board.tasks
     .map((task) => ({ task, e: estimate(task, now, board.questions) }))
@@ -165,14 +176,79 @@ export function taken(all: Dispatchers, project: string, thread: string, at: str
 export const boardFor = (named: string | undefined, dispatcher: string | undefined, caller: string | undefined) =>
   named ?? dispatcher ?? caller;
 
-/** What a thread's agent is told about the board, as short as it can be; nothing until its project has a dispatcher. */
-export function briefing(thread: string, dispatcher: string | undefined): string | null {
+/** Done tasks leave the board the next day: those that reached main before today are dropped, their questions tied to no task. */
+export function swept(board: Board, now: Date): Board {
+  const tasks = board.tasks.filter((t) => !t.main || new Date(t.main.at).toDateString() === now.toDateString());
+  if (tasks.length === board.tasks.length) return board;
+  const kept = new Set(tasks.map((t) => t.id));
+  return { tasks, questions: board.questions.map((q) => (q.task === undefined || kept.has(q.task) ? q : { ...q, task: undefined })) };
+}
+
+/** A step on the board: its task and its number from 1. */
+export type Held = { task: Task; step: Step; n: number };
+
+/** Changes the steps `pick` chooses and says which they were; the same board when there are none. */
+function each(board: Board, pick: (task: Task, step: Step) => boolean, change: (step: Step) => Step): { board: Board; held: Held[] } {
+  const held: Held[] = [];
+  const tasks = board.tasks.map((task) => {
+    const steps = task.steps.map((step, i) => {
+      if (!pick(task, step)) return step;
+      held.push({ task, step, n: i + 1 });
+      return change(step);
+    });
+    return steps.some((step, i) => step !== task.steps[i]) ? { ...task, steps } : task;
+  });
+  return { board: held.length ? { ...board, tasks } : board, held };
+}
+
+/** The step a task is at: the one happening now, else the first still to do; none once it is on main. */
+const stepAt = (task: Task) =>
+  task.main ? undefined : (task.steps.find((s) => s.state === "now") ?? task.steps.find((s) => s.state === "todo"));
+
+/** The steps a thread holds: of each task, the step it is at, when that step is the thread's. */
+export const holds = (board: Board, thread: string) => each(board, (task, step) => step.thread === thread && stepAt(task) === step, (step) => step).held;
+
+/** The steps a thread holds and was not told of yet, marked as told: a thread hears of a step once. */
+export const briefed = (board: Board, thread: string) =>
+  each(board, (task, step) => step.thread === thread && !step.briefed && stepAt(task) === step, (step) => ({ ...step, briefed: true }));
+
+/**
+ * A thread ended its turn: each step of it that is happening now is unconfirmed from `at`. `tell` are the steps the
+ * dispatcher has not been told of. The plugin moves no step because of it: what became of the step is for a thread to say.
+ */
+export function halted(board: Board, thread: string, at: string): { board: Board; tell: Held[] } {
+  const next = each(
+    board,
+    (task, step) => !task.main && step.state === "now" && step.thread === thread && !step.stoppedAt,
+    (step) => ({ ...step, stoppedAt: at, told: true }),
+  );
+  return { board: next.board, tell: next.held.filter((h) => !h.step.told) };
+}
+
+/** A thread works again: its steps are no longer unconfirmed. */
+export const resumed = (board: Board, thread: string) =>
+  each(board, (_, step) => step.thread === thread && step.stoppedAt !== undefined, ({ stoppedAt: _, ...step }) => step).board;
+
+/** What the thread of a step is told: the exact commands. The names are data an agent typed, so they are quoted. */
+export const orders = ({ task, step, n }: Held) =>
+  `Task board: you hold step ${n} (${JSON.stringify(step.name)}) of task ${task.id} (${JSON.stringify(task.title)}). When you begin it: \`bb board step ${task.id} ${n}\`. What you are at, whenever it changes: \`bb board step ${task.id} ${n} --note "<a few words>"\`. When the task is on main: \`bb board done ${task.id} <hash>\`.`;
+
+/** What the dispatcher is told when a thread ended its turn on a step that is still marked as happening. */
+export const alarm = ({ task, step, n }: Held, thread: string, at: Date) =>
+  `Task board: thread ${thread} ended its turn at ${clock(at, "en")} while step ${n} (${JSON.stringify(step.name)}) of task ${task.id} is still marked as happening now; the board shows it as unconfirmed. If the step is finished, move the task on: \`bb board step ${task.id} <next step>\` once that step's thread has begun, or \`bb board done ${task.id} <hash>\`. If the thread only waits and works on, do nothing: the mark goes when it works again. This is the board's own notice, sent once for this step.`;
+
+/**
+ * What a thread's agent is told when its session starts, as short as it can be: the dispatcher its role, a thread
+ * that holds a step the commands of that step, every other thread nothing.
+ */
+export function briefing(thread: string, dispatcher: string | undefined, board: Board | undefined): string | null {
   if (!dispatcher) return null;
   if (thread === dispatcher)
     return "This thread is the dispatcher of this project's task board. Keep the board current with `bb board` at every step change; the skill `dispatcher` is the playbook.";
+  const held = board ? holds(board, thread) : [];
+  if (!held.length) return null;
   return [
-    `This project has a task board, kept by its dispatcher, thread ${dispatcher}.`,
-    'When you work on a task from that board, mark the step you are on: `bb board step <task> <step> --note "<what you are doing>"`. From this thread it writes to the dispatcher\'s board; the skill `board` has the commands.',
-    "A question for the owner goes to the dispatcher, not to the owner directly.",
+    ...held.map(orders),
+    `The board is kept by the dispatcher, thread ${dispatcher}; the skill \`board\` has the commands. A question for the owner goes to the dispatcher, not to the owner directly.`,
   ].join(" ");
 }

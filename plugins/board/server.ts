@@ -3,10 +3,16 @@
 // every write publishes a signal so open panels read again.
 //
 // A project has one dispatcher, the thread that ran `bb board dispatcher`. Its board is the project's board: the
-// project's other threads write to it by default, show it in their panel, and are told so in their instructions.
+// project's other threads write to it by default and show it in their panel.
 //
-// Nothing here sends a message. An answer reaches a thread only from the panel, where the owner types it and presses
-// send (app.tsx, the frontend SDK with the owner's own session); the server only records that a question is answered.
+// The board keeps itself true between writes. A thread that holds a step is told the step's exact commands: in its
+// instructions when its session starts and, once a step, by a notice while it works. When a thread's turn ends on a
+// step that is still marked as happening, the step shows as unconfirmed and the dispatcher gets one notice. No step
+// is moved by the plugin: what became of a step is for a thread to say.
+//
+// Nothing here speaks as the owner. The two notices go out as a thread's message, its sender named (the dispatcher's
+// thread to a worker, the worker's thread to the dispatcher). An answer reaches a thread only from the panel, where
+// the owner types it and presses send (app.tsx, with the owner's own session); the server only records it.
 import { PluginCliError, cliCommand, defineCli, defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
@@ -17,13 +23,20 @@ import {
   type Step,
   type Task,
   QUESTION_ID,
+  alarm,
   boardFor,
+  briefed,
   briefing,
   clock,
+  halted,
+  holds,
   min,
   opened,
   ordered,
+  orders,
+  resumed,
   said,
+  swept,
   taken,
 } from "./estimate";
 
@@ -60,7 +73,9 @@ export const rpcContract = defineRpcContract({
         z.object({
           id: z.string(),
           title: z.string(),
-          steps: z.array(z.object({ ...stepShape, state, startedAt: z.string().optional(), endedAt: z.string().optional() })),
+          steps: z.array(
+            z.object({ ...stepShape, state, startedAt: z.string().optional(), endedAt: z.string().optional(), stoppedAt: z.string().optional() }),
+          ),
           main: z.object({ hash: z.string(), at: z.string() }).optional(),
         }),
       ),
@@ -112,6 +127,7 @@ function merged(old: Task | undefined, input: TaskIn, at: string): Task {
       note: s.note ?? (same ? was?.note : undefined),
       startedAt: next === "now" ? ((same && was?.startedAt) || at) : next === "done" ? was?.startedAt : undefined,
       endedAt: next === "done" ? ((same && was?.endedAt) || at) : undefined,
+      ...(same && was?.thread === s.thread ? { stoppedAt: was?.stoppedAt, told: was?.told, briefed: was?.briefed } : {}),
     };
   });
   if (steps.filter((s) => s.state === "now").length > 1) refuse("Only one step of a task can be happening now.");
@@ -131,9 +147,10 @@ function stepIndex(task: Task, word: string): number {
 function moved(task: Task, i: number, o: { note?: string; thread?: string; minutes?: number }, at: string): Task {
   const steps = task.steps.map((s, k): Step => {
     if (k !== i && s.state === "skipped") return s;
-    if (k < i) return { ...s, state: "done", endedAt: s.endedAt ?? at };
+    if (k < i) return { name: s.name, thread: s.thread, minutes: s.minutes, note: s.note, startedAt: s.startedAt, state: "done", endedAt: s.endedAt ?? at };
     if (k > i) return { name: s.name, thread: s.thread, minutes: s.minutes, state: "todo" };
-    const on = s.state === "now";
+    // Marked as happening again, the step is confirmed; what its thread and the dispatcher were told of it stays told.
+    const on = s.state === "now" && (o.thread ?? s.thread) === s.thread;
     return {
       name: s.name,
       thread: o.thread ?? s.thread,
@@ -141,17 +158,19 @@ function moved(task: Task, i: number, o: { note?: string; thread?: string; minut
       state: "now",
       note: o.note ?? (on ? s.note : undefined),
       startedAt: (on && s.startedAt) || at,
+      ...(on ? { told: s.told, briefed: s.briefed } : {}),
     };
   });
   return { id: task.id, title: task.title, steps };
 }
 
 const MARK = { done: "✓", now: "▶", todo: "·", skipped: "–" } as const;
-/** A task as plain text: its line and its steps. */
+/** A task as plain text: its line and its steps. A step whose thread stopped has a mark of its own. */
 function lines(task: Task, e: Estimate): string {
   const steps = task.steps.map((s) => {
-    const about = s.state === "now" ? [s.thread, s.note] : s.state === "todo" ? [s.minutes === undefined ? null : min(s.minutes)] : s.state === "skipped" ? ["left out"] : [];
-    return `  ${MARK[s.state]} ${[s.name, ...about.filter(Boolean)].join(" · ")}`;
+    const stopped = s.state === "now" && s.stoppedAt ? `its thread stopped at ${clock(new Date(s.stoppedAt), "en")}` : null;
+    const about = s.state === "now" ? [s.thread, s.note, stopped] : s.state === "todo" ? [s.minutes === undefined ? null : min(s.minutes)] : s.state === "skipped" ? ["left out"] : [];
+    return `  ${stopped ? "?" : MARK[s.state]} ${[s.name, ...about.filter(Boolean)].join(" · ")}`;
   });
   return [`${task.id}  ${task.title} – ${said(e, "en")}`, ...(e.kind === "main" ? [] : steps)].join("\n");
 }
@@ -165,11 +184,16 @@ const answered = (q: Question) =>
 
 export default function plugin(bb: BbPluginApi) {
   const key = (thread: string) => `board:${thread}`;
+  /** The boards as last read or written: a session's instructions are asked for synchronously. */
+  const boards = new Map<string, Board>();
   const read = async (thread: string): Promise<Board> => {
     const kept = await bb.storage.kv.get<Board | (Task & { waiting?: string })[]>(key(thread));
     // A board written before questions existed is a bare list of tasks; their typed waits are now questions.
-    if (Array.isArray(kept)) return { tasks: kept.map(({ waiting: _, ...task }) => task), questions: [] };
-    return kept ?? { tasks: [], questions: [] };
+    const board = Array.isArray(kept) ? { tasks: kept.map(({ waiting: _, ...task }) => task), questions: [] } : (kept ?? { tasks: [], questions: [] });
+    // What reached main before today is not on the board any more; the next write drops it from the store.
+    const today = swept(board, new Date());
+    boards.set(thread, today);
+    return today;
   };
   // One write at a time: two threads marking their steps on one board must not lose each other's change.
   let last: Promise<unknown> = Promise.resolve();
@@ -182,16 +206,97 @@ export default function plugin(bb: BbPluginApi) {
     queued(async () => {
       const board = change(await read(thread));
       await bb.storage.kv.set(key(thread), board);
+      boards.set(thread, board);
       bb.realtime.publish(CHANGED, { thread });
       return board;
     });
 
   // Every project's dispatcher, kept in memory too: the instructions below are asked for synchronously.
   let dispatchers: Dispatchers = {};
-  const ready = bb.storage.kv.get<Dispatchers>(DISPATCHERS).then((kept) => {
+  const ready = bb.storage.kv.get<Dispatchers>(DISPATCHERS).then(async (kept) => {
     dispatchers = kept ?? {};
+    await Promise.all(Object.values(dispatchers).map((d) => read(d.thread)));
   });
-  bb.agents.contributeInstructions(({ threadId, projectId }) => briefing(threadId, dispatchers[projectId]?.thread));
+  bb.agents.contributeInstructions(({ threadId, projectId }) => {
+    const of = dispatchers[projectId]?.thread;
+    return briefing(threadId, of, of ? boards.get(of) : undefined);
+  });
+
+  /** A notice of the board: a thread's message with its sender named, joined to a live turn where the agent can take it. */
+  const notify = (to: string, from: string, text: string) =>
+    bb.sdk.threads
+      .send({ threadId: to, senderThreadId: from, mode: "steer-if-supported", input: [{ type: "text", text, mentions: [] }] })
+      .then(() => bb.log.info(`notice sent to ${to} as ${from}`))
+      .catch((cause: unknown) => bb.log.warn(`notice to ${to} not sent: ${cause instanceof Error ? cause.message : String(cause)}`));
+  /** The board a thread's turns matter to: its project's dispatcher's, unless the thread is that dispatcher. */
+  const home = async (thread: { id: string; projectId: string }): Promise<string | undefined> => {
+    await ready;
+    const of = dispatchers[thread.projectId]?.thread;
+    return of && of !== thread.id ? of : undefined;
+  };
+  /** Tells a working thread, once a step, the commands of the steps it holds on a board. */
+  const brief = async (of: string, thread: string) => {
+    if (!holds(boards.get(of) ?? (await read(of)), thread).some((h) => !h.step.briefed)) return;
+    let told: ReturnType<typeof holds> = [];
+    await write(of, (b) => {
+      const next = briefed(b, thread);
+      told = next.held;
+      return next.board;
+    });
+    if (told.length) await notify(thread, of, `${told.map(orders).join("\n")}\nThis is the board's own notice, sent once for a step; no reply is needed.`);
+  };
+  /** After a write to a dispatcher's board: a thread that is working right now learns at once of the step it was given. */
+  const briefWorking = async (of: string, board: Board) => {
+    await ready;
+    if (!Object.values(dispatchers).some((d) => d.thread === of)) return;
+    const named = new Set(board.tasks.flatMap((t) => t.steps).flatMap((s) => (s.thread && s.thread !== of ? [s.thread] : [])));
+    for (const thread of named) {
+      if (!holds(board, thread).some((h) => !h.step.briefed)) continue;
+      const found = await bb.sdk.threads.get({ threadId: thread }).catch(() => undefined);
+      if (found?.status === "active") await brief(of, thread);
+    }
+  };
+  bb.events.on("thread.active", async ({ thread }) => {
+    const of = await home(thread);
+    if (!of) return;
+    const board = boards.get(of) ?? (await read(of));
+    if (resumed(board, thread.id) !== board) await write(of, (b) => resumed(b, thread.id));
+    await brief(of, thread.id);
+  });
+  const stopped = async ({ thread }: { thread: { id: string; projectId: string } }, at = new Date()) => {
+    const of = await home(thread);
+    if (!of) return;
+    const board = boards.get(of) ?? (await read(of));
+    if (halted(board, thread.id, "").board === board) return;
+    // A thread whose background work still runs has not stopped: it is woken when that work ends.
+    const { backgroundTasks } = await bb.sdk.threads.experimental_backgroundTasks
+      .list({ threadId: thread.id })
+      .catch(() => ({ backgroundTasks: [] }));
+    if (backgroundTasks.some((t) => t.taskStatus === "running")) return;
+    let tell: ReturnType<typeof holds> = [];
+    await write(of, (b) => {
+      const next = halted(b, thread.id, at.toISOString());
+      tell = next.tell;
+      return next.board;
+    });
+    for (const held of tell) await notify(of, thread.id, alarm(held, thread.id, at));
+  };
+  bb.events.on("thread.idle", (event) => stopped(event));
+  bb.events.on("thread.failed", (event) => stopped(event));
+  // What happened while the plugin was not loaded is not announced again: look once at the thread of every step that
+  // is marked as happening. One that is not working stopped, as far as bb knows, when its record last changed.
+  void ready
+    .then(async () => {
+      for (const { thread: of } of Object.values(dispatchers)) {
+        const steps = (boards.get(of)?.tasks ?? []).flatMap((t) => (t.main ? [] : t.steps));
+        for (const id of new Set(steps.flatMap((s) => (s.state === "now" && s.thread && s.thread !== of ? [s.thread] : [])))) {
+          const thread = await bb.sdk.threads.get({ threadId: id }).catch(() => undefined);
+          if (thread?.status === "idle" || thread?.status === "error") await stopped({ thread }, new Date(thread.updatedAt));
+          else if (thread?.status === "active") await brief(of, id);
+        }
+      }
+    })
+    .catch((cause: unknown) => bb.log.warn(`first look failed: ${cause instanceof Error ? cause.message : String(cause)}`));
   /** The dispatcher of the project a thread is in; none for a thread bb does not know. */
   const projects = new Map<string, string>();
   const dispatcherOf = async (thread: string): Promise<string | undefined> => {
@@ -244,6 +349,8 @@ export default function plugin(bb: BbPluginApi) {
     const row = ordered(b, at).find((x) => x.task.id === taskId);
     return { exitCode: 0, stdout: row ? lines(row.task, row.e) : "" };
   };
+  /** A thread that writes to the board itself knows the commands: the steps it holds need no notice. */
+  const known = (b: Board, ctx: { threadId?: string }) => (ctx.threadId ? briefed(b, ctx.threadId).board : b);
   /** Changes one task of the board a call means and answers with it as text. */
   const onTask = async (
     given: string | undefined,
@@ -256,8 +363,9 @@ export default function plugin(bb: BbPluginApi) {
     const next = await write(thread, (b) => {
       const task = b.tasks.find((t) => t.id === taskId) ?? noTask(taskId, thread, b.tasks);
       const changed = change(task, at.toISOString());
-      return { ...b, tasks: b.tasks.map((t) => (t === task ? changed : t)) };
+      return known({ ...b, tasks: b.tasks.map((t) => (t === task ? changed : t)) }, ctx);
     });
+    void briefWorking(thread, next);
     return shown(next, taskId, at);
   };
 
@@ -317,8 +425,9 @@ export default function plugin(bb: BbPluginApi) {
               if (i < 0 && b.tasks.length >= MAX_TASKS)
                 refuse(`The board holds ${MAX_TASKS} tasks already.`, "Remove one with `bb board remove <id>`.");
               const task = merged(b.tasks[i], parsed.data, at.toISOString());
-              return { ...b, tasks: i < 0 ? [...b.tasks, task] : b.tasks.map((t, k) => (k === i ? task : t)) };
+              return known({ ...b, tasks: i < 0 ? [...b.tasks, task] : b.tasks.map((t, k) => (k === i ? task : t)) }, ctx);
             });
+            void briefWorking(thread, next);
             return shown(next, parsed.data.id, at);
           },
         }),
@@ -470,30 +579,34 @@ export default function plugin(bb: BbPluginApi) {
             if (next.all === dispatchers) return { exitCode: 0, stdout: "This thread is the dispatcher of this project already." };
             dispatchers = next.all;
             await queued(() => bb.storage.kv.set(DISPATCHERS, dispatchers));
+            await read(threadId);
             bb.realtime.publish(CHANGED, { thread: threadId });
             return {
               exitCode: 0,
               stdout: [
                 "This thread is now the dispatcher of this project: its board is the project's board.",
                 ...(next.from ? [`The role moved from ${next.from}. That thread's board stays where it is: bb board show --board ${next.from}`] : []),
-                "A thread learns it when its agent session next starts.",
+                "A thread that holds a step here is told its commands: when its session starts, and once by a notice while it works.",
               ].join("\n"),
             };
           },
         }),
         show: cliCommand({
-          summary: `Print the board as plain text: open questions first (at most ${MAX_QUESTIONS}), then the tasks (at most ${MAX_TASKS} of 12 steps), then today's answers`,
+          summary: `Print the board as plain text: open questions first (at most ${MAX_QUESTIONS}), then the tasks (at most ${MAX_TASKS} of 12 steps) with the count of those done today, then today's answers`,
           aliases: ["print", "list"],
-          options: { board },
+          options: { all: { type: "boolean", description: "List the tasks done today too, not only their count" }, board },
           async run({ options }, ctx) {
             const thread = await boardOf(options.board, ctx);
             const b = await read(thread);
             const now = new Date();
             const open = b.questions.filter((q) => !q.answeredAt);
             const today = b.questions.filter((q) => q.answeredAt && new Date(q.answeredAt).toDateString() === now.toDateString());
+            const rows = ordered(b, now);
+            const done = rows.filter((x) => x.e.kind === "main").length;
             const parts = [
               ...(open.length ? ["Open questions", ...open.flatMap((q) => [asked(q, thread), ...before(q)])] : []),
-              ...ordered(b, now).map((x) => lines(x.task, x.e)),
+              ...rows.filter((x) => options.all || x.e.kind !== "main").map((x) => lines(x.task, x.e)),
+              ...(done && !options.all ? [`Done today: ${done} (bb board show --all lists them)`] : []),
               ...(today.length ? ["Answered today", ...today.map(answered)] : []),
             ];
             return { exitCode: 0, stdout: [`Board of ${thread}`, ...(parts.length ? parts : ["No tasks and no questions."])].join("\n") };

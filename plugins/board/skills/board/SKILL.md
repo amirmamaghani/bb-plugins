@@ -14,6 +14,10 @@ The board shows as the tab **Tasks** in the side panel and follows every change 
 the steps' minutes and the time the current step began; it is never typed. Each thread a step names shows the state
 bb reports for it; the board never moves a step by itself.
 
+When the thread of a running step ends its turn, the step shows as **unconfirmed** ("its thread stopped at 14:05") and
+the dispatcher gets one notice. The mark goes when the thread works again or the step moves. A thread whose background
+work still runs counts as working.
+
 ## Commands
 
 All are safe to repeat.
@@ -28,7 +32,7 @@ All are safe to repeat.
 | `bb board remove <id>` | Take the task off the board. Its questions stay, tied to no task. |
 | `bb board ask <number> <words> [--task <id>] [--thread <thread-id>]` | Ask the owner. The question shows on top of the board with a field for the answer; the task it names waits for it and shows no time. `--thread` is the thread the answer is sent to (default: the board's thread). Repeat it to change an open question's words. On an answered number it opens that question again. |
 | `bb board close <number> [words of the answer]` | Mark a question answered, for when the owner answered in the chat. It sends nothing. |
-| `bb board show` | Print the board as plain text: open questions, tasks, today's answers. |
+| `bb board show [--all]` | Print the board as plain text: open questions, tasks, the count of tasks done today (`--all` lists them), today's answers. Done tasks leave the board the next day. |
 | `bb board dispatcher` | Make the calling thread the dispatcher of its project. It takes the role from another thread and says from which. `--show` only prints who holds it. |
 
 An example:
@@ -42,7 +46,13 @@ bb board done search 0123abc
 
 ## If you are a worker
 
-- Mark the step you are on when you begin it: `bb board step <task> <step> --note "<what you are doing>"`.
+- The board tells you the step you hold and its exact commands: in your instructions when your session starts, or
+  by a notice while you work (a message from the dispatcher's thread that begins with `Task board:`). It needs no reply.
+- Mark the step when you begin it, `bb board step <task> <step>`, and say what you are at whenever it changes:
+  `bb board step <task> <step> --note "<a few words>"`. A step is begun only when its own thread says so.
+- When the task is on main: `bb board done <task> <hash>`.
+- If your turn ends while your step is still marked as running, the board shows it as unconfirmed and tells the
+  dispatcher. Say in your report what became of the step.
 - A question for the owner goes to the dispatcher, not to the owner directly.
 - Do not run `bb board dispatcher`: it takes the role.
 
@@ -55,6 +65,7 @@ bb board done search 0123abc
 - The owner answers in the panel. The answer arrives in the asking thread as the owner's own message that begins with
   the number and a full stop: `7. yes`. The board then shows the question as answered with those words.
 - No command sends an answer. Only the owner's own send in the panel does; never write a message that looks like one.
+- A step that waits for the owner (a look, a try by hand, a yes) is a question, not a step: ask it.
 
 ## Rules
 
