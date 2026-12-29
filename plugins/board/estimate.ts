@@ -201,6 +201,12 @@ export function swept(board: Board, now: Date): Board {
   return { tasks, questions: board.questions.map((q) => (q.task === undefined || kept.has(q.task) ? q : { ...q, task: undefined })) };
 }
 
+/**
+ * Whether a board takes no new task: only tasks that are not on main count, so a finished one never blocks a new one.
+ * ponytail: a day's finished tasks have no limit of their own, they leave the next day; cap them here if a board ever grows by them.
+ */
+export const full = (board: Board, most: number) => board.tasks.filter((t) => !t.main).length >= most;
+
 /** A step on the board: its task and its number from 1. */
 export type Held = { task: Task; step: Step; n: number };
 

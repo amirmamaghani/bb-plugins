@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- The limit of 30 tasks counts open tasks only: a task that is on main never blocks a new one. Finished tasks stay listed for their day and leave the next day, as before.
+
 ## 0.4.0
 
 - The step happening now shows the state of its thread: **working** while the thread's turn runs, **waiting** once the turn has ended, with the time and what the thread said (the note it wrote in that turn, else the first sentence of its last message), and **failed** when the turn failed. The **unconfirmed** mark of 0.3.0 is gone.

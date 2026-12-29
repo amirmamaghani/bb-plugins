@@ -30,6 +30,7 @@ import {
   briefed,
   briefing,
   clock,
+  full,
   halt,
   halted,
   holds,
@@ -421,8 +422,8 @@ export default function plugin(bb: BbPluginApi) {
             const at = new Date();
             const next = await write(thread, (b) => {
               const i = b.tasks.findIndex((t) => t.id === parsed.data.id);
-              if (i < 0 && b.tasks.length >= MAX_TASKS)
-                refuse(`The board holds ${MAX_TASKS} tasks already.`, "Remove one with `bb board remove <id>`.");
+              if (i < 0 && full(b, MAX_TASKS))
+                refuse(`The board holds ${MAX_TASKS} open tasks already.`, "Finish one with `bb board done <id> <hash>` or remove one with `bb board remove <id>`.");
               const task = merged(b.tasks[i], parsed.data, at.toISOString());
               return known({ ...b, tasks: i < 0 ? [...b.tasks, task] : b.tasks.map((t, k) => (k === i ? task : t)) }, ctx);
             });

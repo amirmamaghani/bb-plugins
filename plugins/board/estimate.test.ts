@@ -7,6 +7,7 @@ import {
   briefed,
   briefing,
   estimate,
+  full,
   gist,
   halted,
   holds,
@@ -329,4 +330,13 @@ test("done tasks leave the board the next day", () => {
   assert.deepEqual(after.questions.map((q) => q.task), ["t", undefined]);
   const kept = { tasks: [open, today], questions: [] };
   assert.equal(swept(kept, NOW), kept);
+});
+
+test("the board is full by its open tasks only: a finished task never blocks a new one", () => {
+  const open = (n: number) => Array.from({ length: n }, (_, i) => task([{ name: "build", state: "todo" }], { id: `o${i}` }));
+  const finished = (n: number) => Array.from({ length: n }, (_, i) => task([done], { id: `f${i}`, main: { hash: "0123abc", at: ago(i) } }));
+  assert.equal(full({ tasks: [...open(1), ...finished(29)], questions: [] }, 30), false);
+  assert.equal(full({ tasks: [...open(29), ...finished(40)], questions: [] }, 30), false);
+  assert.equal(full({ tasks: open(30), questions: [] }, 30), true);
+  assert.equal(full({ tasks: [...open(30), ...finished(2)], questions: [] }, 30), true);
 });
