@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- New setting **Name threads after their task** (`nameThreads`), off by default. With it on, every write to a dispatcher's board names the threads its steps name: `<area> · <task>` while a thread holds a step that is happening now, `<area>` alone when it holds none. The area is the thread's own title up to the first " · ", so renaming the area by hand holds. The dispatcher's thread is never renamed.
+
 ## 0.4.1
 
 - The limit of 30 tasks counts open tasks only: a task that is on main never blocks a new one. Finished tasks stay listed for their day and leave the next day, as before.

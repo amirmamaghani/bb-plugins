@@ -231,6 +231,19 @@ const stepAt = (task: Task) =>
 /** The steps a thread holds: of each task, the step it is at, when that step is the thread's. */
 export const holds = (board: Board, thread: string) => each(board, (task, step) => step.thread === thread && stepAt(task) === step, (step) => step).held;
 
+/**
+ * The title a thread of the board should have: its area, which is the title it has up to the first " · ", and after it
+ * the task of the step it holds that is happening now, the first in the order the tasks were added. None when the
+ * title is right already, when the thread has no title yet, and for the dispatcher's own thread.
+ */
+export function retitled(board: Board, dispatcher: string, thread: { id: string; title: string | null }): string | undefined {
+  const area = thread.title?.split(" · ")[0];
+  if (!area || thread.id === dispatcher) return undefined;
+  const now = holds(board, thread.id).find((h) => h.step.state === "now");
+  const title = now ? `${area} · ${now.task.title}` : area;
+  return title === thread.title ? undefined : title;
+}
+
 /** The steps a thread holds and was not told of yet, marked as told: a thread hears of a step once. */
 export const briefed = (board: Board, thread: string) =>
   each(board, (task, step) => step.thread === thread && !step.briefed && stepAt(task) === step, (step) => ({ ...step, briefed: true }));

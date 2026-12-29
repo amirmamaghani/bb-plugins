@@ -11,7 +11,7 @@ A live board of what your agents are working on. One thread, the dispatcher, han
 
 ## Set up
 
-Install the plugin, open a thread in your project and pick the skill `dispatcher` from the composer's skill menu. That thread runs `bb board dispatcher` and takes the role; there is nothing else to configure. A thread that holds a step is then told the step's exact commands: in its instructions when its session starts, and once by a notice while it works.
+Install the plugin, open a thread in your project and pick the skill `dispatcher` from the composer's skill menu. That thread runs `bb board dispatcher` and takes the role; there is nothing else to configure. If you want each worker thread named after the task it works on (`<area> · <task>`, the area being its title up to the first " · "), turn on **Name threads after their task** in the plugin's settings: it is off by default, and it replaces what stands after the area in those threads' titles. A thread that holds a step is then told the step's exact commands: in its instructions when its session starts, and once by a notice while it works.
 
 ## For agents
 

@@ -41,6 +41,7 @@ import {
   ordered,
   orders,
   resumed,
+  retitled,
   said,
   swept,
   taken,
@@ -175,6 +176,14 @@ const answered = (q: Question) =>
   `  ${q.id}  ${q.answer ?? "closed without an answer"} · ${clock(new Date(q.answeredAt ?? q.askedAt), "en")}`;
 
 export default function plugin(bb: BbPluginApi) {
+  const settings = bb.settings.define({
+    nameThreads: {
+      type: "boolean",
+      label: "Name threads after their task",
+      description: "A thread that holds a running step on its dispatcher's board is titled “<area> · <task>”, any other thread of the board “<area>”. The area is the thread's own title up to the first “ · ”.",
+      default: false,
+    },
+  });
   const key = (thread: string) => `board:${thread}`;
   /** The boards as last read or written: a session's instructions are asked for synchronously. */
   const boards = new Map<string, Board>();
@@ -196,12 +205,27 @@ export default function plugin(bb: BbPluginApi) {
   };
   const write = (thread: string, change: (board: Board) => Board): Promise<Board> =>
     queued(async () => {
-      const board = change(await read(thread));
+      const was = await read(thread);
+      const board = change(was);
       await bb.storage.kv.set(key(thread), board);
       boards.set(thread, board);
       bb.realtime.publish(CHANGED, { thread });
+      naming = naming.then(() => name(thread, was)).catch(unnamed);
       return board;
     });
+  // Titles are set one write after another, apart from the writes: none waits for a rename or fails with it.
+  let naming: Promise<void> = Promise.resolve();
+  const unnamed = (cause: unknown) => bb.log.warn(`thread not named: ${cause instanceof Error ? cause.message : String(cause)}`);
+  /** After a write to a dispatcher's board: the threads it names, or named before, are titled after the task they work on. */
+  const name = async (of: string, was: Board) => {
+    if (!(await settings.get()).nameThreads) return;
+    const board = boards.get(of) ?? was;
+    const threadIds = [...new Set([was, board].flatMap((b) => b.tasks.flatMap((t) => t.steps.flatMap((s) => s.thread ?? []))))];
+    for (const thread of await bb.sdk.threads.list({ threadIds, limit: 200 })) {
+      const title = (await home(thread)) === of ? retitled(board, of, thread) : undefined;
+      if (title) await bb.sdk.threads.update({ threadId: thread.id, title }).catch(unnamed);
+    }
+  };
 
   // Every project's dispatcher, kept in memory too: the instructions below are asked for synchronously.
   let dispatchers: Dispatchers = {};

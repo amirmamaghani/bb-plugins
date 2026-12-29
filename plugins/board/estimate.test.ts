@@ -18,6 +18,7 @@ import {
   progress,
   reply,
   resumed,
+  retitled,
   said,
   swept,
   taken,
@@ -339,4 +340,26 @@ test("the board is full by its open tasks only: a finished task never blocks a n
   assert.equal(full({ tasks: [...open(29), ...finished(40)], questions: [] }, 30), false);
   assert.equal(full({ tasks: open(30), questions: [] }, 30), true);
   assert.equal(full({ tasks: [...open(30), ...finished(2)], questions: [] }, 30), true);
+});
+
+test("a thread is named after the task of the step it holds that is happening now", () => {
+  const mine = (id: string, title: string, state: Step["state"], more: Partial<Task> = {}) =>
+    task([{ name: "build", thread: "thr_w", state }], { id, title, ...more });
+  const board = (...tasks: Task[]) => ({ tasks, questions: [] });
+  const named = (b: ReturnType<typeof board>, title: string | null, id = "thr_w") => retitled(b, "thr_d", { id, title });
+  const search = board(mine("a", "Later", "todo"), mine("b", "Search", "now"), mine("c", "Export", "now"));
+
+  assert.equal(named(search, "API"), "API · Search"); // the first of several that run, in the order they were added
+  assert.equal(named(search, "API · Export"), "API · Search");
+  assert.equal(named(search, "Server · Search"), undefined); // right already, whatever a person calls the area
+  // none runs: a step still to do, one that is done, a task on main, no step at all
+  for (const b of [board(mine("a", "Later", "todo")), board(mine("a", "Old", "done")), board(mine("a", "Old", "now", { main: { hash: "0123abc", at: ago(1) } })), board()]) {
+    assert.equal(named(b, "API · Old"), "API");
+    assert.equal(named(b, "API"), undefined);
+  }
+  // a task's own " · " stays out of the area
+  assert.equal(named(board(mine("a", "Search · part 2", "now")), "API · Search · part 1"), "API · Search · part 2");
+  // never the dispatcher's thread, nor one that has no title yet
+  assert.equal(retitled(search, "thr_w", { id: "thr_w", title: "API" }), undefined);
+  assert.equal(named(search, null), undefined);
 });

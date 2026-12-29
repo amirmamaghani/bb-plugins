@@ -17,6 +17,8 @@ bb plugin install git:https://github.com/amirmamaghani/bb-plugins.git@main --plu
 | `components/ui`, `lib` | BB's own components, copied from its registry unchanged |
 | `skills/dispatcher`, `skills/board` | the dispatcher's playbook, and the commands |
 
+One setting, off by default: `bb plugin config board set nameThreads true` names each worker thread after the task it works on, `<area> · <task>`; the area is the thread's title up to the first " · ".
+
 After a change: `npm test`, `npm run typecheck`, `bb plugin build`, `bb plugin reload board`.
 
 ## Where each look comes from
