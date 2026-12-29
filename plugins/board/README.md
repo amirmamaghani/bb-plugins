@@ -1,0 +1,40 @@
+# Board
+
+A live board of the tasks your agents run: steps, estimates to main, and questions you answer in the side panel. See [PLUGIN_OVERVIEW.md](PLUGIN_OVERVIEW.md) for what it does and how to set it up.
+
+```sh
+bb plugin install git:https://github.com/amirmamaghani/bb-plugins.git@main --plugin board
+```
+
+## Files
+
+| File | Is |
+| --- | --- |
+| `estimate.ts` | the pure rules: the estimate and its words, the order of tasks, a task's progress, an answer's text, a project's dispatcher and the default board |
+| `estimate.test.ts` | their test: `npm test` |
+| `server.ts` | the store (`bb.storage.kv`, one key a board), the `bb board` command, the RPC the page reads and records an answer with, the lines agents are told. It sends no message |
+| `app.tsx` | the tab of a thread's side panel. The one place an answer is sent from: the owner's send, through BB's frontend client |
+| `components/ui`, `lib` | BB's own components, copied from its registry unchanged |
+| `skills/dispatcher`, `skills/board` | the dispatcher's playbook, and the commands |
+
+After a change: `npm test`, `npm run typecheck`, `bb plugin build`, `bb plugin reload board`.
+
+## Where each look comes from
+
+Nothing in `app.tsx` is styled by eye. Every role takes the component or the class set BB gives the same role.
+
+| Role | Used | Copied from |
+| --- | --- | --- |
+| Section heading and its count | host `experimental_InfoSection` | the Info tab |
+| Task title, its line of estimate and id | `truncate text-sm font-medium text-foreground`; `mt-2 flex items-center gap-2 text-2xs tabular-nums text-subtle-foreground`, the id in `ml-auto font-mono` | the workflow run panel's head |
+| Late task | `rounded-md border border-warning/20 bg-warning/5 px-2.5 py-1.5 text-xs text-warning-text`, `role="status"` | the workflow run panel's warning |
+| A task's progress | vendored `Progress` | BB's registry |
+| Step, its state icon, its minutes | vendored `activity-row-styles` and `ActivityMotion`; icons Spinner, Circle, Check, X at `size-3.5`; figure `min-w-9 whitespace-nowrap text-right text-xs tabular-nums text-subtle-foreground` | the workflow panel's agent line |
+| The current step's note | `activityMetaClass("active")`, `text-xs`, under the name | the workflow panel's agent line |
+| Thread link and its live state | host `UrlLink`, `ThreadTitle` and `experimental_ThreadStatusGlyph`; `min-w-0 max-w-44 text-2xs text-subtle-foreground [flex-shrink:9999]`; `rounded-sm underline underline-offset-2 hover:text-foreground` with its focus ring | the Info row's context; the underline from `expandable-text` |
+| Question: number, words, field, button | vendored `Pill` (outline, sm); `min-w-0 break-words text-xs text-foreground`; host `experimental_VoiceInputTextarea` with the form's class set and heights; vendored `Button` (sm) | BB's question form |
+| Task on main, answered question | the step's line; `CircleCheck` in `text-success/70`; hash in `whitespace-nowrap font-mono text-2xs text-subtle-foreground/80` | the workflow panel's completed phase and agent line |
+| Fold control | vendored `Button` (ghost, sm, `h-7 px-2 text-xs`), `ChevronDown` in `size-3 shrink-0 text-subtle-foreground transition-transform duration-200` | the workflow panel's "open" control and phase chevron |
+| Line between blocks | `my-4 h-px bg-border-seam` | the workflow run panel |
+| Empty state | vendored `EmptyState` | BB's registry |
+| Error | `rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive-text`, `role="alert"` | the workflow run panel's error |

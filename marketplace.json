@@ -204,6 +204,31 @@
           "tagPrefix": "code-server/"
         }
       }
+    },
+    {
+      "id": "board",
+      "displayName": "Board",
+      "description": "A live board of the tasks your agents run: steps, estimates to main, and questions you answer in the side panel.",
+      "icon": "ListTodo",
+      "tags": [
+        "tasks",
+        "dispatcher",
+        "agents",
+        "progress",
+        "side-panel"
+      ],
+      "author": {
+        "name": "amirmamaghani",
+        "github": "amirmamaghani"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/amirmamaghani/bb-plugins.git",
+          "subdir": "plugins/board",
+          "range": "^0.2.0",
+          "tagPrefix": "board/"
+        }
+      }
     }
   ]
 }
