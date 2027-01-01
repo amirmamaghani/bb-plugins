@@ -27,21 +27,31 @@ const titles: Record<Session["phase"] | "off", string> = {
 };
 
 function Icon({ phase }: { phase: Session["phase"] | "off" }) {
-  const common = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
-  if (phase === "speaking")
+  const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  // Each state has its own shape: microphone (off), sound wave (listening), spinner (waiting), speaker (reading).
+  if (phase === "listening")
     return (
       <svg {...common}>
-        <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-        <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-        <path d="M19 5a9 9 0 0 1 0 14" />
+        <path d="M2 10v3" />
+        <path d="M6 6v11" />
+        <path d="M10 3v18" />
+        <path d="M14 8v7" />
+        <path d="M18 5v13" />
+        <path d="M22 10v3" />
       </svg>
     );
   if (phase === "waiting")
     return (
-      <svg {...common} fill="currentColor" stroke="none">
-        <circle cx="5" cy="12" r="2" />
-        <circle cx="12" cy="12" r="2" />
-        <circle cx="19" cy="12" r="2" />
+      <svg {...common} className="animate-spin">
+        <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+      </svg>
+    );
+  if (phase === "speaking")
+    return (
+      <svg {...common}>
+        <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
+        <path d="M16 9a5 5 0 0 1 0 6" />
+        <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />
       </svg>
     );
   return (
@@ -116,7 +126,7 @@ function Button() {
       title={label}
       aria-label={label}
       aria-pressed={!!mine && phase !== "error"}
-      className={`inline-flex size-8 items-center justify-center rounded-lg text-xs hover:bg-accent hover:text-foreground ${
+      className={`inline-flex size-9 items-center justify-center rounded-lg text-xs hover:bg-accent hover:text-foreground ${
         mine && phase !== "error" ? "bg-accent text-foreground" : phase === "error" ? "text-destructive" : "text-muted-foreground"
       }`}
       onMouseDown={(event) => event.preventDefault()}
