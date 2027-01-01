@@ -38,6 +38,10 @@
     {
       "name": "board",
       "source": "./plugins/board"
+    },
+    {
+      "name": "bb-talk",
+      "source": "./plugins/bb-talk"
     }
   ]
 }

@@ -13,6 +13,7 @@ Plugins for [BB](https://getbb.app), plus a small marketplace that lists them.
 | [Telegram Bridge](plugins/telegram-bridge) | Agents post to a private Telegram group, ask people there, and take tasks by mention. |
 | [Code Server](plugins/code-server) | Shows code-server in the side panel, opened on the thread environment's folder so it follows the active project. |
 | [Board](plugins/board) | A live board of the tasks agents run: steps, estimates to main, and questions you answer in the side panel. |
+| [BB Talk](plugins/bb-talk) | Talk to a thread like a walkie-talkie: on-device dictation, a send word, and the reply read aloud. |
 
 ## Install
 

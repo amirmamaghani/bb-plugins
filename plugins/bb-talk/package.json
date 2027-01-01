@@ -1,0 +1,32 @@
+{
+  "name": "bb-plugin-bb-talk",
+  "version": "0.1.0",
+  "description": "Talk to a BB thread like a walkie-talkie: dictate on your device, say the send word, and hear the reply read aloud.",
+  "license": "MIT",
+  "author": "amirmamaghani",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amirmamaghani/bb-plugins.git",
+    "directory": "plugins/bb-talk"
+  },
+  "homepage": "https://github.com/amirmamaghani/bb-plugins/tree/main/plugins/bb-talk",
+  "keywords": ["bb-plugin", "voice", "speech-to-text", "text-to-speech", "offline"],
+  "type": "module",
+  "engines": { "bb": ">=0.48", "bbPluginSdk": ">=0.6.94" },
+  "bb": {
+    "name": "BB Talk",
+    "description": "Talk to a BB thread like a walkie-talkie: dictate on your device, say the send word, and hear the reply read aloud.",
+    "branding": { "icon": "Mic" },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "scripts": { "typecheck": "tsc --noEmit", "test": "node --test test/talk.test.ts", "build": "bb plugin build" },
+  "dependencies": { "zod": "^4.6.5" },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.94",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}

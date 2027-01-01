@@ -229,6 +229,31 @@
           "tagPrefix": "board/"
         }
       }
+    },
+    {
+      "id": "bb-talk",
+      "displayName": "BB Talk",
+      "description": "Talk to a BB thread like a walkie-talkie: dictate on your device, say the send word, and hear the reply read aloud.",
+      "icon": "Mic",
+      "tags": [
+        "voice",
+        "speech",
+        "dictation",
+        "text-to-speech",
+        "offline"
+      ],
+      "author": {
+        "name": "amirmamaghani",
+        "github": "amirmamaghani"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/amirmamaghani/bb-plugins.git",
+          "subdir": "plugins/bb-talk",
+          "range": "^0.1.0",
+          "tagPrefix": "bb-talk/"
+        }
+      }
     }
   ]
 }
