@@ -92,14 +92,10 @@ export function speaker(language: string, voice: string, idle: () => void, busy:
   const play = (data: string) =>
     new Promise<void>((done, fail) => {
       const audio = server!.audio;
-      // A phone can suspend playback without ever firing "ended", which would leave talk mode stuck on reading; the WAV length says when it must be over.
-      const seconds = (data.length * 0.75) / 88200;
-      const guard = setTimeout(done, seconds * 1000 + 5000);
-      const end = () => (clearTimeout(guard), done());
-      audio.onended = end;
-      audio.onerror = () => (clearTimeout(guard), fail(new Error("playback failed")));
+      audio.onended = () => done();
+      audio.onerror = () => fail(new Error("playback failed"));
       audio.src = "data:audio/wav;base64," + data;
-      audio.play().catch((e) => (clearTimeout(guard), fail(e)));
+      audio.play().catch(fail);
     });
 
   async function loop() {
@@ -119,7 +115,7 @@ export function speaker(language: string, voice: string, idle: () => void, busy:
   return {
     say(sentence: string) {
       if (stopped) return;
-      queue.push({ text: sentence, audio: server ? Promise.race([server.fetch(sentence).catch(() => null), new Promise<null>((r) => setTimeout(r, 25000, null))]) : Promise.resolve(null) });
+      queue.push({ text: sentence, audio: server ? server.fetch(sentence).catch(() => null) : Promise.resolve(null) });
       if (!running) void loop();
     },
     get pending() {
