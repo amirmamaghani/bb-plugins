@@ -57,8 +57,11 @@ function pick(language: string, name: string): SpeechSynthesisVoice | undefined 
     const named = voices.find((v) => v.name.toLowerCase().includes(wanted));
     if (named) return named;
   }
-  const match = voices.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(language.toLowerCase()));
-  return match.find((v) => v.localService) ?? match[0];
+  const has = (code: string) => voices.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(code));
+  // The voices belong to the device the browser runs on; Slovak falls back to the close Czech one, then to the device default.
+  const match = has(language.toLowerCase());
+  const close = match.length || language !== "sk" ? match : has("cs");
+  return close.find((v) => v.localService) ?? close[0];
 }
 
 /** A queue of sentences read one after another. `idle` fires whenever the queue runs dry. */

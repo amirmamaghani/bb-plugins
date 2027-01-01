@@ -31,6 +31,9 @@ export function talk(deps: Deps) {
   if (!languages[language]) throw new Error(`Unknown language "${language}". Use a code like sk, cs or en.`);
   if (!normalize(trigger)) throw new Error("Set a send word in the plugin settings.");
 
+  // Browsers only allow speech after a click; a silent utterance made here, in the click, unlocks it for the later replies.
+  speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+
   const abort = new AbortController();
   let dead = false;
   let phase: Phase = "loading";
@@ -39,6 +42,7 @@ export function talk(deps: Deps) {
   let speech: ReturnType<typeof speaker> | undefined;
   let base = "";
   let heard = "";
+  let sent = ""; // the text last sent; the composer's text can still show it for a moment after it was cleared
   let sending = false; // the send word was heard and the recognizer is finishing
   let cycling = false; // an empty session is being restarted
   let samples = 0;
@@ -63,6 +67,7 @@ export function talk(deps: Deps) {
   function listen() {
     if (dead) return;
     base = deps.text();
+    if (sent && base.trim() === sent.trim()) base = "";
     if (base && !/\s$/.test(base)) base += " ";
     heard = "";
     sending = false;
@@ -93,11 +98,13 @@ export function talk(deps: Deps) {
       deps.setText(base.trimEnd());
       return listen();
     }
-    deps.setText(base + message);
+    sent = base + message;
+    deps.setText(sent);
     set("waiting");
     try {
       const after = await deps.tail();
       await deps.submit();
+      if (deps.text().trim() === sent.trim()) deps.setText(""); // make sure the input is empty once sent
       follow(after);
     } catch {
       listen(); // bb has already shown why the send failed, and the draft is back
