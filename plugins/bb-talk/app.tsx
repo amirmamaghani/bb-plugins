@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { definePluginApp, useComposer, useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "./server.ts";
 import { talk, type Phase } from "./src/talk.ts";
@@ -73,7 +73,25 @@ function Icon({ phase }: { phase: Session["phase"] | "off" }) {
   );
 }
 
+// While talk mode is on, every other control in the composer (the dictation and send buttons, attachments, other plugins) is hidden
+// and only this button stays. bb has no API for that, so the composer is found from this button and marked; the rule lives here.
+const HIDE = "data-talk-active";
+function hideOthers(button: HTMLElement): HTMLElement | null {
+  let root: HTMLElement | null = button.parentElement;
+  while (root && !root.querySelector("textarea, [contenteditable]")) root = root.parentElement;
+  if (!root) return null;
+  if (!document.getElementById("bb-talk-style")) {
+    const style = document.createElement("style");
+    style.id = "bb-talk-style";
+    style.textContent = `[${HIDE}] button:not([data-talk]), [${HIDE}] [role="button"]:not([data-talk]) { display: none !important; }`;
+    document.head.append(style);
+  }
+  root.setAttribute(HIDE, "");
+  return root;
+}
+
 function Button() {
+  const ref = useRef<HTMLButtonElement>(null);
   const c = useComposer();
   const rpc = useRpc<typeof rpcContract>();
   const current = useSyncExternalStore(subscribe, () => session);
@@ -93,6 +111,14 @@ function Button() {
       );
     };
   }, [key]);
+
+  const active = current?.key === key && current.phase !== "error";
+  useEffect(() => {
+    const button = ref.current;
+    if (!button || !active) return;
+    const root = hideOthers(button); // kept, because the button is already detached when this cleanup runs on unmount
+    return () => root?.removeAttribute(HIDE);
+  }, [active]);
 
   if (c.scope.kind !== "thread") return null;
   const threadId = c.scope.threadId;
@@ -133,6 +159,8 @@ function Button() {
   const label = mine?.error ? `${titles.error} ${mine.error}` : titles[phase];
   return (
     <button
+      ref={ref}
+      data-talk=""
       type="button"
       title={label}
       aria-label={label}
