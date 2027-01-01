@@ -93,12 +93,13 @@ export function talk(deps: Deps) {
   function adopt(text: string) {
     if (!written.length) return;
     const now = deps.text();
-    if (written.includes(now)) return; // also covers a composer that shows a slightly older draft
+    if (now !== "" && written.includes(now)) return; // an empty draft after we wrote text is always your doing // also covers a composer that shows a slightly older draft
     base = now && !/\s$/.test(now) ? now + " " : now;
     frozen = text;
     written = [];
   }
-  const fresh = (text: string) => (text.startsWith(frozen) ? text.slice(frozen.length).trimStart() : text);
+  // The recognizer can correct its earlier words, so what is already in the draft is skipped by word count, not by matching its text.
+  const fresh = (text: string) => (frozen ? text.trim().split(/\s+/).slice(frozen.trim().split(/\s+/).length).join(" ") : text);
   const write = (value: string) => {
     written = [...written.slice(-4), value];
     deps.setText(value);

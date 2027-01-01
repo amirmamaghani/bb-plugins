@@ -250,7 +250,7 @@
         "git": {
           "url": "https://github.com/amirmamaghani/bb-plugins.git",
           "subdir": "plugins/bb-talk",
-          "range": "^0.4.4",
+          "range": "^0.4.5",
           "tagPrefix": "bb-talk/"
         }
       }

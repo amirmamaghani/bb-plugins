@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-bb-talk",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "Talk to a BB thread like a walkie-talkie: dictate on your device, say the send word, and hear the reply read aloud.",
   "license": "MIT",
   "author": "amirmamaghani",
