@@ -24,7 +24,7 @@ const titles: Record<Session["phase"] | "off", string> = {
   loading: "Downloading the speech model",
   listening: "Listening. Say the send word to send. Click to stop.",
   waiting: "Waiting for the reply. Click to stop talking.",
-  speaking: "Reading the reply. Click to stop talking.",
+  speaking: "Reading the reply. Click to interrupt and talk.",
   error: "Talk stopped. Click to try again.",
 };
 
@@ -34,7 +34,7 @@ const turn: Record<Session["phase"] | "off", string> = {
   loading: "Loading",
   listening: "You talk",
   waiting: "Agent is working",
-  speaking: "Agent talks",
+  speaking: "Tap to talk",
   error: "",
 };
 
@@ -158,6 +158,7 @@ function Button() {
 
   function click() {
     if (!mine || phase === "error") return void start();
+    if (phase === "speaking") return mine.skip(); // interrupt: stop reading and talk now; the next click switches talk mode off
     mine.stop();
   }
 
