@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Works in the mobile app: it has no browser voice, so replies are read by the server voice only. Errors are also shown above the input, Clicking the button always switches talk mode off.
+
 ## 0.4.0
 
 - Spoken commands: a clear word (default zmaž) empties the input, a stop word (default koniec) leaves talk mode. Both are settings and can be turned off.

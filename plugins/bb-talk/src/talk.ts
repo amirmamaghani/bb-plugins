@@ -36,7 +36,7 @@ export function talk(deps: Deps) {
   if (!normalize(trigger)) throw new Error("Set a send word in the plugin settings.");
 
   // Browsers only allow speech after a click; a silent utterance made here, in the click, unlocks it for the later replies.
-  speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.speak(new SpeechSynthesisUtterance("")); // some app webviews have no browser voice
   const audio = new Audio(SILENCE); // the same element plays every reply, so the unlock carries over
   void audio.play().catch(() => {});
 

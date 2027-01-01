@@ -50,6 +50,9 @@ export function sentences(say: (sentence: string) => void) {
   };
 }
 
+/** Some webviews, such as the mobile app, have no browser voice at all; then only the server voice can read. */
+const hasBrowserVoice = () => typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
+
 function pick(language: string, name: string): SpeechSynthesisVoice | undefined {
   const voices = speechSynthesis.getVoices();
   const wanted = name.trim().toLowerCase();
@@ -78,6 +81,7 @@ export function speaker(language: string, voice: string, idle: () => void, busy:
 
   const browser = (sentence: string) =>
     new Promise<void>((done) => {
+      if (!hasBrowserVoice()) return done();
       const utterance = new SpeechSynthesisUtterance(sentence);
       const chosen = pick(language, voice);
       if (chosen) utterance.voice = chosen;
@@ -122,7 +126,7 @@ export function speaker(language: string, voice: string, idle: () => void, busy:
       queue.length = 0;
       server?.audio.pause();
       server?.audio.onended?.(new Event("ended")); // releases a sentence that is playing
-      speechSynthesis.cancel();
+      if (hasBrowserVoice()) speechSynthesis.cancel();
     },
   };
 }
