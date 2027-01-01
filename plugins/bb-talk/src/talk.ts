@@ -49,6 +49,7 @@ export function talk(deps: Deps) {
   let base = "";
   let heard = "";
   let frozen = ""; // the part of the recognizer's text that is already in the draft as you left it, after you edited it by hand
+  let wroteAt = 0;
   let written: string[] = []; // the last drafts this plugin wrote, to tell its own writes from your edits
   let sent = ""; // the text last sent; the composer's text can still show it for a moment after it was cleared
   let sending = false; // the send word was heard and the recognizer is finishing
@@ -93,7 +94,9 @@ export function talk(deps: Deps) {
   function adopt(text: string) {
     if (!written.length) return;
     const now = deps.text();
-    if (now !== "" && written.includes(now)) return; // an empty draft after we wrote text is always your doing // also covers a composer that shows a slightly older draft
+    if (written.includes(now)) return; // also covers a composer that shows a slightly older draft
+    // Just after a write the composer may still show an empty draft; only a pause makes an empty draft your own clearing.
+    if (now === "" && Date.now() - wroteAt < 600) return;
     base = now && !/\s$/.test(now) ? now + " " : now;
     frozen = text;
     written = [];
@@ -101,6 +104,7 @@ export function talk(deps: Deps) {
   // The recognizer can correct its earlier words, so what is already in the draft is skipped by word count, not by matching its text.
   const fresh = (text: string) => (frozen ? text.trim().split(/\s+/).slice(frozen.trim().split(/\s+/).length).join(" ") : text);
   const write = (value: string) => {
+    wroteAt = Date.now();
     written = [...written.slice(-4), value];
     deps.setText(value);
   };

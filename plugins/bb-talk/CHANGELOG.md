@@ -4,6 +4,10 @@
 
 - Works in the mobile app: it has no browser voice, so replies are read by the server voice only. Errors are also shown above the input, Clicking the button always switches talk mode off.
 
+## 0.4.6
+
+- Fixes dictation writing nothing after 0.4.5.
+
 ## 0.4.5
 
 - Clearing the draft by hand while dictating no longer brings the old words back.
