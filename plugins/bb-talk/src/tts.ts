@@ -28,6 +28,8 @@ for line in sys.stdin:
             styles[voice] = tts.get_voice_style(voice)
         wav, _ = tts.synthesize(req["text"], voice_style=styles[voice], lang=req["lang"], speed=float(req["speed"]))
         pcm = (np.clip(wav.squeeze(), -1, 1) * 32767).astype("<i2")
+        # A phone or a Bluetooth speaker needs a moment to wake up and then cuts the start of the sound; silence takes the cut.
+        pcm = np.concatenate([np.zeros(int(tts.sample_rate * 0.2), dtype="<i2"), pcm])
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)

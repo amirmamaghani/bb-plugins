@@ -4,6 +4,10 @@
 
 - Works in the mobile app: it has no browser voice, so replies are read by the server voice only. Errors are also shown above the input, Clicking the button always switches talk mode off.
 
+## 0.5.2
+
+- Each spoken sentence starts with 0.2 s of silence, so a sleeping speaker or phone no longer cuts off its first word.
+
 ## 0.5.1
 
 - The undo word can be repeated: each time it removes one more sentence from the draft.
