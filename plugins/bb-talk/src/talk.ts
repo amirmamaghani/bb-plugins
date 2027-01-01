@@ -4,11 +4,11 @@ import { languages } from "./assets";
 import { capture } from "./microphone";
 import { ensure } from "./store";
 import { sentences, speaker } from "./speech";
-import { commandIn, normalize, withoutTrigger } from "./trigger";
+import { commandIn, normalize, withoutLastSentence, withoutTrigger } from "./trigger";
 import { acquire } from "./worker";
 
 export type Phase = "loading" | "listening" | "waiting" | "speaking";
-export type Config = { trigger: string; clearWord: string; stopWord: string; language: string; voice: string; server: boolean };
+export type Config = { trigger: string; clearWord: string; undoWord: string; stopWord: string; language: string; voice: string; server: boolean };
 export type Poll = { seq: number; chunks: { itemId: string; delta: string }[]; running: boolean };
 export type Deps = {
   config: Config;
@@ -30,8 +30,8 @@ const LONG_SILENCE = 16000 * 540; // the recognizer stops at 10 minutes, so an e
 const POLL_EVERY = 350;
 
 export function talk(deps: Deps) {
-  const { trigger, clearWord, stopWord, language, voice } = deps.config;
-  const words = { send: trigger, clear: clearWord, stop: stopWord };
+  const { trigger, clearWord, undoWord, stopWord, language, voice } = deps.config;
+  const words = { send: trigger, clear: clearWord, undo: undoWord, stop: stopWord };
   if (!languages[language]) throw new Error(`Unknown language "${language}". Use a code like sk, cs or en.`);
   if (!normalize(trigger)) throw new Error("Set a send word in the plugin settings.");
 
@@ -73,11 +73,11 @@ export function talk(deps: Deps) {
     deps.done(message);
   }
 
-  /** `fresh` starts from an empty draft without asking the composer, whose text can still show what was just cleared. */
-  function listen(fresh = false) {
+  /** `start` is the draft to continue from; without it the composer is asked, whose text can still show what was just cleared. */
+  function listen(start?: string) {
     if (dead) return;
-    base = fresh ? "" : deps.text();
-    if (sent && base.trim() === sent.trim()) base = "";
+    base = start ?? deps.text();
+    if (start === undefined && sent && base.trim() === sent.trim()) base = "";
     if (base && !/\s$/.test(base)) base += " ";
     heard = "";
     frozen = "";
@@ -130,7 +130,12 @@ export function talk(deps: Deps) {
     if (command === "clear") {
       sent = "";
       deps.setText("");
-      return listen(true);
+      return listen("");
+    }
+    if (command === "undo") {
+      const kept = base + withoutLastSentence(fresh(withoutTrigger(text, undoWord) ?? ""));
+      write(kept);
+      return listen(kept);
     }
     if (command === "stop") {
       deps.setText(base.trimEnd()); // leave the draft as it was before this dictation

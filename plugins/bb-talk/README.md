@@ -21,6 +21,7 @@ Settings → Plugins → BB Talk:
 
 - **Send word.** One or several words, any case or accent. It only counts at the end of what you said, and only after a short pause, so "davaj" inside a sentence is kept.
 - **Clear word.** Default **zmaž**. Say it at the end and the whole input is emptied, and you carry on dictating. Leave empty to turn it off.
+- **Undo word.** Default **dubel**. Say it at the end to remove the last sentence you dictated (the dictation needs a sentence end to cut at; otherwise it removes what you dictated since the last send). Leave empty to turn it off.
 - **Stop word.** Default **koniec**. Say it at the end to leave talk mode; the input stays as it was before that dictation. Leave empty to turn it off.
 - **Speech language code.** `sk`, `cs`, `en`, and so on (75 languages). The model for it, about 35 MB, downloads the first time you start.
 - **Reading engine.** `supertonic` (default) or `browser`. See below.

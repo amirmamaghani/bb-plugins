@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sentences, flatten, chunks } from "../src/speech.ts";
-import { commandIn, normalize, withoutTrigger } from "../src/trigger.ts";
+import { commandIn, normalize, withoutLastSentence, withoutTrigger } from "../src/trigger.ts";
 
 test("the send word ends the text, in any case, accent or punctuation", () => {
   assert.equal(withoutTrigger("oprav login, Davaj!", "davaj"), "oprav login");
@@ -29,7 +29,7 @@ test("markdown is read as plain words", () => {
 });
 
 test("spoken commands end the text; an empty word turns a command off", () => {
-  const words = { send: "davaj", clear: "zmaž", stop: "koniec" };
+  const words = { send: "davaj", clear: "zmaž", undo: "dubel", stop: "koniec" };
   assert.equal(commandIn("oprav login davaj", words), "send");
   assert.equal(commandIn("nie to, Zmaž.", words), "clear");
   assert.equal(commandIn("to je koniec", words), "stop");
@@ -43,4 +43,10 @@ test("long sentences are cut into short parts at commas, never mid-word", () => 
   assert.ok(parts.length > 1 && parts.every((p) => p.length <= 160));
   assert.equal(parts.join(" ").replace(/,/g, ""), long.replace(/,/g, ""));
   assert.deepEqual(chunks("Krátka veta."), ["Krátka veta."]);
+});
+
+test("undo drops only the last sentence", () => {
+  assert.equal(withoutLastSentence("Prvá veta. Druhá veta."), "Prvá veta.");
+  assert.equal(withoutLastSentence("jedna veta bez konca"), "");
+  assert.equal(commandIn("nie to dubel", { send: "klapka", clear: "strih", undo: "dubel", stop: "balíme" }), "undo");
 });
