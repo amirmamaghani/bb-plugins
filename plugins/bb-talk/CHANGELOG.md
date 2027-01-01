@@ -4,6 +4,10 @@
 
 - Works in the mobile app: it has no browser voice, so replies are read by the server voice only. Errors are also shown above the input, Clicking the button always switches talk mode off.
 
+## 0.4.3
+
+- Long sentences are cut into parts of at most 160 characters, so the first part is heard sooner.
+
 ## 0.4.2
 
 - Interrupt the reading by tapping the button; it then listens at once. The microphone is woken each time listening starts again.

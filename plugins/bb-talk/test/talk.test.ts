@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sentences, flatten } from "../src/speech.ts";
+import { sentences, flatten, chunks } from "../src/speech.ts";
 import { commandIn, normalize, withoutTrigger } from "../src/trigger.ts";
 
 test("the send word ends the text, in any case, accent or punctuation", () => {
@@ -35,4 +35,12 @@ test("spoken commands end the text; an empty word turns a command off", () => {
   assert.equal(commandIn("to je koniec", words), "stop");
   assert.equal(commandIn("koniec sveta je ďaleko", words), null);
   assert.equal(commandIn("zmaž", { ...words, clear: "" }), null);
+});
+
+test("long sentences are cut into short parts at commas, never mid-word", () => {
+  const long = Array.from({ length: 30 }, (_, i) => `slovo${i}`).join(" ").replace(/slovo9 /, "slovo9, ");
+  const parts = chunks(long);
+  assert.ok(parts.length > 1 && parts.every((p) => p.length <= 160));
+  assert.equal(parts.join(" ").replace(/,/g, ""), long.replace(/,/g, ""));
+  assert.deepEqual(chunks("Krátka veta."), ["Krátka veta."]);
 });

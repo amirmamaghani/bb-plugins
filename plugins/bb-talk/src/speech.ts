@@ -13,6 +13,24 @@ export function flatten(text: string): string | null {
   return /[\p{L}\p{N}]/u.test(plain) ? plain : null;
 }
 
+const MAX = 160; // a voice needs seconds per sentence, so long ones are cut: the first part can play while the rest is still being made
+
+/** Cuts a long sentence into parts of at most MAX characters, preferring a comma or similar, else a space. */
+export function chunks(text: string): string[] {
+  const out: string[] = [];
+  let rest = text.trim();
+  while (rest.length > MAX) {
+    const head = rest.slice(0, MAX + 1);
+    let cut = Math.max(head.lastIndexOf(", "), head.lastIndexOf("; "), head.lastIndexOf(": "), head.lastIndexOf(" – "));
+    if (cut < MAX / 3) cut = head.lastIndexOf(" ");
+    if (cut < 1) cut = MAX;
+    out.push(rest.slice(0, cut + 1).trim());
+    rest = rest.slice(cut + 1).trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
 /** Feeds text as it streams in; `say` gets each finished sentence. Code blocks are skipped. */
 export function sentences(say: (sentence: string) => void) {
   let pending = "";
@@ -37,7 +55,7 @@ export function sentences(say: (sentence: string) => void) {
     }
     if (fenced) return;
     const clean = flatten(piece);
-    if (clean) say(clean);
+    if (clean) chunks(clean).forEach(say);
   }
   return {
     push(delta: string) {
