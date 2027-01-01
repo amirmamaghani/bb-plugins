@@ -18,7 +18,8 @@ Settings → Plugins → BB Talk:
 - **Send word.** One or several words, any case or accent. It only counts at the end of what you said, and only after a short pause, so "davaj" inside a sentence is kept.
 - **Speech language code.** `sk`, `cs`, `en`, and so on (75 languages). The model for it, about 35 MB, downloads the first time you start.
 - **Reading engine.** `supertonic` (default) or `browser`. See below.
-- **Supertonic voice.** `F1` to `F5` (female) or `M1` to `M5` (male). Default `F3`.
+- **Supertonic voice.** A list: `F1` to `F5` (female) or `M1` to `M5` (male). Default `F3`.
+- **Reading speed.** A number, default `1.05`; about 0.7 is slow and 1.6 is fast. Applies to the next sentence.
 - **Browser voice.** Optional part of a voice name, used by the `browser` engine and as the fallback.
 
 ## Reading voice

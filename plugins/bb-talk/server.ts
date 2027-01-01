@@ -39,11 +39,20 @@ export default function plugin(bb: BbPluginApi) {
     language: { type: "string", label: "Speech language code (for example sk, cs, en)", default: "sk" },
     voice: { type: "string", label: "Browser voice name, used when the reading engine is browser (optional, part of a name is enough)", default: "" },
     engine: {
-      type: "string",
-      label: "Reading engine: supertonic (natural voice made on this server, installed automatically) or browser (your device's own voice)",
+      type: "select",
+      label: "Reading engine",
+      description: "supertonic: a natural voice made on this server and installed automatically. browser: your device's own voice.",
+      options: ["supertonic", "browser"],
       default: "supertonic",
     },
-    supertonicVoice: { type: "string", label: "Supertonic voice: F1 to F5 (female) or M1 to M5 (male)", default: "F3" },
+    supertonicVoice: {
+      type: "select",
+      label: "Supertonic voice",
+      description: "F is a female voice, M a male one.",
+      options: ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"],
+      default: "F3",
+    },
+    speed: { type: "number", label: "Reading speed for the Supertonic voice (0.7 slow, 1.05 normal, 1.6 fast)", default: 1.05 },
   });
   const tts = supertonic(join(bb.server.experimental_dataDir, "plugins", "bb-talk", "supertonic"));
 
@@ -55,8 +64,9 @@ export default function plugin(bb: BbPluginApi) {
       return { trigger: trigger ?? "davaj", language: (language ?? "sk").trim().toLowerCase(), voice: voice ?? "", server };
     },
     async speak({ text }) {
-      const { language, supertonicVoice } = await settings.get();
-      return { audio: await tts.speak(text, (supertonicVoice ?? "F3").trim(), (language ?? "sk").trim().toLowerCase()) };
+      const { language, supertonicVoice, speed } = await settings.get();
+      const rate = Math.min(2, Math.max(0.5, Number.isFinite(speed) ? speed : 1.05));
+      return { audio: await tts.speak(text, (supertonicVoice ?? "F3").trim(), (language ?? "sk").trim().toLowerCase(), rate) };
     },
     async ttsStatus() {
       return tts.status;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Settings: a list to pick the Supertonic voice, and the reading speed.
+
 ## 0.2.0
 
 - Natural reading voice: Supertonic 3 on the BB server, installed automatically the first time, with the browser voice as the fallback. New settings: reading engine and Supertonic voice.

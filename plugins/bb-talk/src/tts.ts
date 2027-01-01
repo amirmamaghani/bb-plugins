@@ -26,7 +26,7 @@ for line in sys.stdin:
         voice = req["voice"]
         if voice not in styles:
             styles[voice] = tts.get_voice_style(voice)
-        wav, _ = tts.synthesize(req["text"], voice_style=styles[voice], lang=req["lang"])
+        wav, _ = tts.synthesize(req["text"], voice_style=styles[voice], lang=req["lang"], speed=float(req["speed"]))
         pcm = (np.clip(wav.squeeze(), -1, 1) * 32767).astype("<i2")
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
@@ -135,7 +135,7 @@ export function supertonic(dir: string) {
       if (status.state === "missing") {
         installing = (async () => {
           if (await exists(marker)) {
-            if (!(await exists(script))) await writeFile(script, WORKER);
+            await writeFile(script, WORKER); // an update of the plugin may come with a newer worker script
             status = { state: "ready", message: "Ready." };
           } else await install();
         })().catch((error) => {
@@ -145,7 +145,7 @@ export function supertonic(dir: string) {
       return installing;
     },
     /** WAV audio as base64, or null while the voice is not ready so the caller can fall back to the browser voice. */
-    async speak(text: string, voice: string, lang: string): Promise<string | null> {
+    async speak(text: string, voice: string, lang: string, speed: number): Promise<string | null> {
       if (status.state !== "ready") return null;
       const clean = text.trim().slice(0, 1500);
       if (!clean || !/^[A-Za-z0-9_-]{1,20}$/.test(voice) || !/^[a-z]{2,3}$/.test(lang)) return null;
@@ -155,7 +155,7 @@ export function supertonic(dir: string) {
       return new Promise<string>((ok, fail) => {
         const timer = setTimeout(() => (w.pending.delete(id), fail(new Error("Timed out."))), SPEAK_TIMEOUT);
         w.pending.set(id, { ok: (a) => (clearTimeout(timer), ok(a)), fail: (e) => (clearTimeout(timer), fail(e)) });
-        w.proc.stdin.write(JSON.stringify({ id, text: clean, voice, lang }) + "\n");
+        w.proc.stdin.write(JSON.stringify({ id, text: clean, voice, lang, speed }) + "\n");
       }).catch(() => null);
     },
   };
