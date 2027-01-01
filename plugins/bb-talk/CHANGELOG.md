@@ -4,6 +4,10 @@
 
 - Works in the mobile app: it has no browser voice, so replies are read by the server voice only. Errors are also shown above the input, Clicking the button always switches talk mode off.
 
+## 0.4.4
+
+- You can edit the draft by hand while dictating: your version is kept and only what you say afterwards is added. The send word alone then sends the edited draft.
+
 ## 0.4.3
 
 - Long sentences are cut into parts of at most 160 characters, so the first part is heard sooner.

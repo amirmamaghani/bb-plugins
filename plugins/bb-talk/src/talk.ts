@@ -48,6 +48,8 @@ export function talk(deps: Deps) {
   let speech: ReturnType<typeof speaker> | undefined;
   let base = "";
   let heard = "";
+  let frozen = ""; // the part of the recognizer's text that is already in the draft as you left it, after you edited it by hand
+  let written: string[] = []; // the last drafts this plugin wrote, to tell its own writes from your edits
   let sent = ""; // the text last sent; the composer's text can still show it for a moment after it was cleared
   let sending = false; // the send word was heard and the recognizer is finishing
   let cycling = false; // an empty session is being restarted
@@ -77,6 +79,8 @@ export function talk(deps: Deps) {
     if (sent && base.trim() === sent.trim()) base = "";
     if (base && !/\s$/.test(base)) base += " ";
     heard = "";
+    frozen = "";
+    written = [];
     sending = false;
     cycling = false;
     samples = 0;
@@ -85,10 +89,26 @@ export function talk(deps: Deps) {
     set("listening");
   }
 
+  /** If you edited the draft while dictating, keep your version and only add what is said from now on. */
+  function adopt(text: string) {
+    if (!written.length) return;
+    const now = deps.text();
+    if (written.includes(now)) return; // also covers a composer that shows a slightly older draft
+    base = now && !/\s$/.test(now) ? now + " " : now;
+    frozen = text;
+    written = [];
+  }
+  const fresh = (text: string) => (text.startsWith(frozen) ? text.slice(frozen.length).trimStart() : text);
+  const write = (value: string) => {
+    written = [...written.slice(-4), value];
+    deps.setText(value);
+  };
+
   function preview(text: string) {
     if (phase !== "listening" || sending || cycling) return;
+    adopt(text);
     heard = text;
-    deps.setText(base + text);
+    write(base + fresh(text));
     clearTimeout(timer);
     if (commandIn(text, words)) {
       timer = setTimeout(() => {
@@ -100,6 +120,7 @@ export function talk(deps: Deps) {
 
   async function result(text: string) {
     if (cycling) return listen();
+    adopt(text);
     const command = sending ? commandIn(text, words) : null;
     if (command === "clear") {
       sent = "";
@@ -110,8 +131,9 @@ export function talk(deps: Deps) {
       deps.setText(base.trimEnd()); // leave the draft as it was before this dictation
       return stop();
     }
-    const message = withoutTrigger(text, trigger);
-    if (!sending || !message?.trim()) {
+    const message = fresh(withoutTrigger(text, trigger) ?? "");
+    // After a hand edit, the send word alone sends the edited draft.
+    if (!sending || (!message.trim() && !frozen)) {
       // Only the send word, or nothing: keep what was in the draft before and carry on listening.
       deps.setText(base.trimEnd());
       return listen();

@@ -9,6 +9,8 @@ Talk to a BB thread like a walkie-talkie.
 
 You can open other threads while talk mode is on: it keeps listening for the thread you started it in, which is marked with a microphone in the thread list. Open that thread to see the state or to stop it.
 
+You can fix the draft by hand at any time, also while dictating: what you typed stays, and only new words are added after it.
+
 The microphone is ignored while the agent works or reads, so noise around you never interrupts it. While the reply is read, tap the button (it says **Tap to talk**) to interrupt it and dictate straight away; the agent keeps working. Tap it at any other time to switch talk mode off: nothing is heard or read after that. Interrupting is by tap on purpose, so noise around you never cuts the reply.
 
 It uses BB's own look: the button sits with the other composer actions, and the draft is the normal draft, so you can still fix it by hand.
