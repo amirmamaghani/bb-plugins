@@ -114,6 +114,7 @@ function Button() {
         setText: (text) => handle().replace((draft) => ({ ...draft, text })),
         submit: () => handle().submit(),
         tail: async () => (await rpc.call("tail", { threadId })).seq,
+        speak: async (text) => (await rpc.call("speak", { text })).audio,
         poll: (after) => rpc.call("poll", { threadId, after }),
         phase: (next, percent) => change({ key, phase: next, percent, stop, skip }),
         done: (error) => change(error ? { key, phase: "error", error, stop, skip } : undefined),

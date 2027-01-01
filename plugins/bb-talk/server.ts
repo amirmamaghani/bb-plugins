@@ -1,11 +1,21 @@
 // bb-talk backend: the settings, and the two things the browser cannot do alone: read the agent's reply as it streams.
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { join } from "node:path";
 import { z } from "zod";
+import { supertonic } from "./src/tts.ts";
 
 export const rpcContract = defineRpcContract({
   config: {
     input: z.object({}).strict(),
-    output: z.object({ trigger: z.string(), language: z.string(), voice: z.string() }).strict(),
+    output: z.object({ trigger: z.string(), language: z.string(), voice: z.string(), server: z.boolean() }).strict(),
+  },
+  speak: {
+    input: z.object({ text: z.string().max(3000) }).strict(),
+    output: z.object({ audio: z.string().nullable() }).strict(),
+  },
+  ttsStatus: {
+    input: z.object({}).strict(),
+    output: z.object({ state: z.enum(["missing", "installing", "ready", "error"]), message: z.string() }).strict(),
   },
   tail: {
     input: z.object({ threadId: z.string().min(1) }).strict(),
@@ -27,13 +37,29 @@ export default function plugin(bb: BbPluginApi) {
   const settings = bb.settings.define({
     trigger: { type: "string", label: "Send word: say it at the end to send what you dictated", default: "davaj" },
     language: { type: "string", label: "Speech language code (for example sk, cs, en)", default: "sk" },
-    voice: { type: "string", label: "Voice name to read replies with (optional, part of a name is enough)", default: "" },
+    voice: { type: "string", label: "Browser voice name, used when the reading engine is browser (optional, part of a name is enough)", default: "" },
+    engine: {
+      type: "string",
+      label: "Reading engine: supertonic (natural voice made on this server, installed automatically) or browser (your device's own voice)",
+      default: "supertonic",
+    },
+    supertonicVoice: { type: "string", label: "Supertonic voice: F1 to F5 (female) or M1 to M5 (male)", default: "F3" },
   });
+  const tts = supertonic(join(bb.server.experimental_dataDir, "plugins", "bb-talk", "supertonic"));
 
   bb.rpc.register(rpcContract, {
     async config() {
-      const { trigger, language, voice } = await settings.get();
-      return { trigger: trigger ?? "davaj", language: (language ?? "sk").trim().toLowerCase(), voice: voice ?? "" };
+      const { trigger, language, voice, engine } = await settings.get();
+      const server = (engine ?? "supertonic").trim().toLowerCase() !== "browser";
+      if (server) void tts.setup(); // installs in the background the first time; replies use the browser voice until it is ready
+      return { trigger: trigger ?? "davaj", language: (language ?? "sk").trim().toLowerCase(), voice: voice ?? "", server };
+    },
+    async speak({ text }) {
+      const { language, supertonicVoice } = await settings.get();
+      return { audio: await tts.speak(text, (supertonicVoice ?? "F3").trim(), (language ?? "sk").trim().toLowerCase()) };
+    },
+    async ttsStatus() {
+      return tts.status;
     },
     async tail({ threadId }) {
       const [last] = await bb.sdk.threads.events.list({ threadId, order: "desc", limit: "1" });

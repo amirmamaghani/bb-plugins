@@ -8,7 +8,7 @@ import { normalize, withoutTrigger } from "./trigger";
 import { acquire } from "./worker";
 
 export type Phase = "loading" | "listening" | "waiting" | "speaking";
-export type Config = { trigger: string; language: string; voice: string };
+export type Config = { trigger: string; language: string; voice: string; server: boolean };
 export type Poll = { seq: number; chunks: { itemId: string; delta: string }[]; running: boolean };
 export type Deps = {
   config: Config;
@@ -16,12 +16,15 @@ export type Deps = {
   setText: (text: string) => void;
   submit: () => Promise<void>;
   tail: () => Promise<number>;
+  /** WAV audio (base64) for a sentence from the server voice, or null to use the browser voice. */
+  speak: (text: string) => Promise<string | null>;
   poll: (after: number) => Promise<Poll>;
   phase: (phase: Phase, percent?: number) => void;
   /** Called once when the session ends, with a message if it ended because of a problem. */
   done: (message?: string) => void;
 };
 
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
 const SEND_DELAY = 600; // the send word must stay last for this long, so "davaj" inside a sentence is not lost
 const LONG_SILENCE = 16000 * 540; // the recognizer stops at 10 minutes, so an empty session is restarted before that
 const POLL_EVERY = 350;
@@ -33,6 +36,8 @@ export function talk(deps: Deps) {
 
   // Browsers only allow speech after a click; a silent utterance made here, in the click, unlocks it for the later replies.
   speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+  const audio = new Audio(SILENCE); // the same element plays every reply, so the unlock carries over
+  void audio.play().catch(() => {});
 
   const abort = new AbortController();
   let dead = false;
@@ -115,7 +120,7 @@ export function talk(deps: Deps) {
   function follow(after: number) {
     const mine = ++round;
     let done = false;
-    const say = speaker(language, voice, () => (done ? listen() : set("waiting")), () => set("speaking"));
+    const say = speaker(language, voice, () => (done ? listen() : set("waiting")), () => set("speaking"), deps.config.server ? { audio, fetch: deps.speak } : undefined);
     speech = say;
     const feed = sentences((s) => say.say(s));
     (async () => {

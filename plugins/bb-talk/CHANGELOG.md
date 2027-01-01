@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Natural reading voice: Supertonic 3 on the BB server, installed automatically the first time, with the browser voice as the fallback. New settings: reading engine and Supertonic voice.
+- The composer shows whose turn it is, and the draft is cleared after sending.
+- Speech is unlocked on the first click and falls back to a close voice, so reading works in a remote browser.
+
 ## 0.1.0
 
 - First release: talk mode in the thread composer, live dictation on the device, a configurable send word, and the reply read aloud as it streams.

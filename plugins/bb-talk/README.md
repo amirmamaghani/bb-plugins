@@ -17,13 +17,26 @@ Settings → Plugins → BB Talk:
 
 - **Send word.** One or several words, any case or accent. It only counts at the end of what you said, and only after a short pause, so "davaj" inside a sentence is kept.
 - **Speech language code.** `sk`, `cs`, `en`, and so on (75 languages). The model for it, about 35 MB, downloads the first time you start.
-- **Voice.** Optional part of a voice name. Otherwise the best voice for the language that your browser offers.
+- **Reading engine.** `supertonic` (default) or `browser`. See below.
+- **Supertonic voice.** `F1` to `F5` (female) or `M1` to `M5` (male). Default `F3`.
+- **Browser voice.** Optional part of a voice name, used by the `browser` engine and as the fallback.
+
+## Reading voice
+
+Replies are read with [Supertonic 3](https://github.com/supertone-inc/supertonic), a natural open-weight voice that runs **on the machine where BB runs**, not in your browser. So it sounds the same on every device, also when you use BB remotely. It supports 31 languages, including Slovak and Czech.
+
+**You do not have to set anything up.** The first time you start talk mode the plugin installs the voice in the background: a private Python environment and the model, a few hundred MB, a few minutes, inside `~/.bb/plugins/bb-talk/supertonic` (the model cache is shared with other Hugging Face tools). Until it is ready, replies are read with your browser's voice, and then it switches by itself.
+
+Requirements on the BB machine: **Python 3.10 to 3.13**, or [uv](https://docs.astral.sh/uv/) (it fetches a Python by itself), and internet for the first install (PyPI and Hugging Face). If neither is found the plugin keeps using the browser voice. Set the engine to `browser` to never install anything.
+
+To check or retry: `bb plugin rpc call bb-talk ttsStatus --input-file <a file holding {}>`, and reload the plugin (`bb plugin reload bb-talk`) to retry after an error. To remove it, delete the folder above.
+
+The code of Supertonic is MIT; its model is under the [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3) licence, which has use restrictions. Read it before you use the voice for anything public.
 
 ## How it works
 
 - Speech recognition is [TinyASR](https://github.com/dkaraush/tinyasr) in a WebAssembly worker in your browser; audio is never uploaded. The capture and recognition code comes from [bb-plugin-tinyasr-live](https://github.com/KarimovDev/bb-plugin-tinyasr-live) (MIT), without its interface.
-- The reply is read with your browser's speech synthesis (on a Mac these are the system voices).
-- The server side only streams the agent's reply text to the browser.
+- The reply text is streamed from the BB server. Each sentence is made into speech on the server (Supertonic) and played in your browser, with the next one prepared while the current one plays. If the server voice is not ready or fails, that sentence is read by the browser voice.
 
 ## Limits
 

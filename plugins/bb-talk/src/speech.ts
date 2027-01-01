@@ -64,32 +64,64 @@ function pick(language: string, name: string): SpeechSynthesisVoice | undefined 
   return close.find((v) => v.localService) ?? close[0];
 }
 
-/** A queue of sentences read one after another. `idle` fires whenever the queue runs dry. */
-export function speaker(language: string, voice: string, idle: () => void, busy: () => void) {
-  let queued = 0;
+type Server = { audio: HTMLAudioElement; fetch: (text: string) => Promise<string | null> };
+
+/**
+ * Reads sentences one after another. With a server voice each sentence is requested as soon as it arrives, so the next one
+ * is ready while the previous plays; a sentence the server cannot make is read by the browser voice instead.
+ * `idle` fires whenever the queue runs dry, `busy` when it starts again.
+ */
+export function speaker(language: string, voice: string, idle: () => void, busy: () => void, server?: Server) {
+  const queue: { text: string; audio: Promise<string | null> }[] = [];
+  let running = false;
   let stopped = false;
-  return {
-    say(sentence: string) {
-      if (stopped) return;
+
+  const browser = (sentence: string) =>
+    new Promise<void>((done) => {
       const utterance = new SpeechSynthesisUtterance(sentence);
       const chosen = pick(language, voice);
       if (chosen) utterance.voice = chosen;
       utterance.lang = chosen?.lang ?? language;
-      const finish = () => {
-        queued = Math.max(0, queued - 1);
-        if (!stopped && queued === 0) idle();
-      };
-      utterance.onend = finish;
-      utterance.onerror = finish;
-      if (queued++ === 0) busy();
+      utterance.onend = utterance.onerror = () => done();
       speechSynthesis.speak(utterance);
+    });
+  const play = (data: string) =>
+    new Promise<void>((done, fail) => {
+      const audio = server!.audio;
+      audio.onended = () => done();
+      audio.onerror = () => fail(new Error("playback failed"));
+      audio.src = "data:audio/wav;base64," + data;
+      audio.play().catch(fail);
+    });
+
+  async function loop() {
+    running = true;
+    busy();
+    while (queue.length && !stopped) {
+      const item = queue[0];
+      const data = await item.audio;
+      if (stopped) break;
+      await (data ? play(data).catch(() => browser(item.text)) : browser(item.text));
+      queue.shift();
+    }
+    running = false;
+    if (!stopped) idle();
+  }
+
+  return {
+    say(sentence: string) {
+      if (stopped) return;
+      queue.push({ text: sentence, audio: server ? server.fetch(sentence).catch(() => null) : Promise.resolve(null) });
+      if (!running) void loop();
     },
     get pending() {
-      return queued;
+      return queue.length;
     },
     cancel() {
       stopped = true;
-      queued = 0;
+      queue.length = 0;
+      server?.audio.pause();
+      server?.audio.onended?.(new Event("ended")); // releases a sentence that is playing
       speechSynthesis.cancel();
     },
   };
