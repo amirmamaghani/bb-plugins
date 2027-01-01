@@ -184,8 +184,16 @@ function Button() {
   );
 }
 
+// Errors need to be readable where there is no hover, as on a phone, so they are also shown above the input.
+function Problem() {
+  const c = useComposer();
+  const current = useSyncExternalStore(subscribe, () => store.session);
+  if (current?.key !== c.key || current.phase !== "error") return null;
+  return <div className="px-3 py-2 text-sm text-destructive">Talk mode stopped: {current.error ?? "unknown error"}</div>;
+}
+
 export default definePluginApp((app) => {
-  app.composer.customize({ id: "talk", actions: [{ id: "talk", component: Button }] });
+  app.composer.customize({ id: "talk", actions: [{ id: "talk", component: Button }], banners: [{ id: "problem", component: Problem }] });
   // Marks the thread you are talking to in the thread list, so it can be found again after you open another thread.
   app.contentScripts.register({
     id: "row-status",
