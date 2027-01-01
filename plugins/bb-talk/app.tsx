@@ -3,7 +3,7 @@ import { definePluginApp, useComposer, useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "./server.ts";
 import { talk, type Phase } from "./src/talk.ts";
 
-type Session = { key: string; phase: Phase | "error"; percent?: number; error?: string; stop: () => void; skip: () => void };
+type Session = { key: string; threadId: string; phase: Phase | "error"; percent?: number; error?: string; stop: () => void; skip: () => void };
 type Handle = ReturnType<typeof useComposer>;
 
 // One talk session at a time, shared by every composer in this tab.
@@ -15,7 +15,8 @@ const change = (next: Session | undefined) => {
 };
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 const handles = new Map<string, Handle>(); // the latest composer handle per key
-const leaving = new Map<string, ReturnType<typeof setTimeout>>();
+const mounted = new Set<string>(); // composers on screen now; the session goes on when you open another thread
+let offscreen = ""; // what was dictated while the thread's composer was not on screen
 
 const titles: Record<Session["phase"] | "off", string> = {
   off: "Talk to this thread",
@@ -98,18 +99,10 @@ function Button() {
   const key = c.key;
   handles.set(key, c);
 
-  // The composer can remount (layout change), so leaving only ends the session if it stays gone.
+  // Talk mode goes on when you open another thread, so the draft and the sending move to the server while the composer is away.
   useEffect(() => {
-    clearTimeout(leaving.get(key));
-    return () => {
-      leaving.set(
-        key,
-        setTimeout(() => {
-          leaving.delete(key);
-          if (session?.key === key) session.stop();
-        }, 1500),
-      );
-    };
+    mounted.add(key);
+    return () => void mounted.delete(key);
   }, [key]);
 
   const active = current?.key === key && current.phase !== "error";
@@ -130,23 +123,29 @@ function Button() {
     let controller: ReturnType<typeof talk> | undefined;
     const stop = () => controller?.stop();
     const skip = () => controller?.skip();
-    change({ key, phase: "loading", stop, skip });
+    offscreen = "";
+    change({ key, threadId, phase: "loading", stop, skip });
     try {
       const config = await rpc.call("config", {});
       const handle = () => handles.get(key) ?? c;
       controller = talk({
         config,
-        text: () => handle().text,
-        setText: (text) => handle().replace((draft) => ({ ...draft, text })),
-        submit: () => handle().submit(),
+        text: () => (mounted.has(key) ? handle().text : offscreen),
+        setText: (text) => (mounted.has(key) ? handle().replace((draft) => ({ ...draft, text })) : void (offscreen = text)),
+        submit: async () => {
+          if (mounted.has(key)) return handle().submit();
+          const text = offscreen.trim();
+          offscreen = "";
+          if (text) await rpc.call("send", { threadId, text });
+        },
         tail: async () => (await rpc.call("tail", { threadId })).seq,
         speak: async (text) => (await rpc.call("speak", { text })).audio,
         poll: (after) => rpc.call("poll", { threadId, after }),
-        phase: (next, percent) => change({ key, phase: next, percent, stop, skip }),
-        done: (error) => change(error ? { key, phase: "error", error, stop, skip } : undefined),
+        phase: (next, percent) => change({ key, threadId, phase: next, percent, stop, skip }),
+        done: (error) => change(error ? { key, threadId, phase: "error", error, stop, skip } : undefined),
       });
     } catch (error) {
-      change({ key, phase: "error", error: error instanceof Error ? error.message : String(error), stop, skip });
+      change({ key, threadId, phase: "error", error: error instanceof Error ? error.message : String(error), stop, skip });
     }
   }
 
@@ -181,4 +180,23 @@ function Button() {
 
 export default definePluginApp((app) => {
   app.composer.customize({ id: "talk", actions: [{ id: "talk", component: Button }] });
+  // Marks the thread you are talking to in the thread list, so it can be found again after you open another thread.
+  app.contentScripts.register({
+    id: "row-status",
+    mount(context) {
+      let shown: string | undefined;
+      const sync = () => {
+        const now = session && session.phase !== "error" ? session : undefined;
+        if (shown && shown !== now?.threadId) context.experimental_setThreadRowStatus?.(shown, null);
+        if (now) context.experimental_setThreadRowStatus?.(now.threadId, { icon: "Mic", label: "Talk mode is on", tone: now.phase === "waiting" ? "running" : "default" });
+        shown = now?.threadId;
+      };
+      listeners.add(sync);
+      sync();
+      return () => {
+        listeners.delete(sync);
+        if (shown) context.experimental_setThreadRowStatus?.(shown, null);
+      };
+    },
+  });
 });

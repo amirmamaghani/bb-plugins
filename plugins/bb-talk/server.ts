@@ -13,6 +13,10 @@ export const rpcContract = defineRpcContract({
     input: z.object({ text: z.string().max(3000) }).strict(),
     output: z.object({ audio: z.string().nullable() }).strict(),
   },
+  send: {
+    input: z.object({ threadId: z.string().min(1), text: z.string().min(1).max(20000) }).strict(),
+    output: z.object({}).strict(),
+  },
   ttsStatus: {
     input: z.object({}).strict(),
     output: z.object({ state: z.enum(["missing", "installing", "ready", "error"]), message: z.string() }).strict(),
@@ -67,6 +71,10 @@ export default function plugin(bb: BbPluginApi) {
       const { language, supertonicVoice, speed } = await settings.get();
       const rate = Math.min(2, Math.max(0.5, Number.isFinite(speed) ? speed : 1.05));
       return { audio: await tts.speak(text, (supertonicVoice ?? "F3").trim(), (language ?? "sk").trim().toLowerCase(), rate) };
+    },
+    async send({ threadId, text }) {
+      await bb.sdk.threads.send({ threadId, mode: "auto", input: [{ type: "text", text, mentions: [] }] });
+      return {};
     },
     async ttsStatus() {
       return tts.status;

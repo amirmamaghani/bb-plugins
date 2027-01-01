@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- Talk mode goes on when you open another thread, so you can browse freely and keep talking to the thread. The thread is marked with a microphone in the thread list. Sending then goes through the server.
+
 ## 0.2.1
 
 - Settings: a list to pick the Supertonic voice, and the reading speed.
