@@ -7,7 +7,7 @@ import { supertonic } from "./src/tts.ts";
 export const rpcContract = defineRpcContract({
   config: {
     input: z.object({}).strict(),
-    output: z.object({ trigger: z.string(), language: z.string(), voice: z.string(), server: z.boolean() }).strict(),
+    output: z.object({ trigger: z.string(), clearWord: z.string(), stopWord: z.string(), language: z.string(), voice: z.string(), server: z.boolean() }).strict(),
   },
   speak: {
     input: z.object({ text: z.string().max(3000) }).strict(),
@@ -40,6 +40,8 @@ export const rpcContract = defineRpcContract({
 export default function plugin(bb: BbPluginApi) {
   const settings = bb.settings.define({
     trigger: { type: "string", label: "Send word: say it at the end to send what you dictated", default: "davaj" },
+    clearWord: { type: "string", label: "Clear word: say it at the end to empty the input (leave empty to turn it off)", default: "zmaž" },
+    stopWord: { type: "string", label: "Stop word: say it at the end to leave talk mode (leave empty to turn it off)", default: "koniec" },
     language: { type: "string", label: "Speech language code (for example sk, cs, en)", default: "sk" },
     voice: { type: "string", label: "Browser voice name, used when the reading engine is browser (optional, part of a name is enough)", default: "" },
     engine: {
@@ -62,10 +64,10 @@ export default function plugin(bb: BbPluginApi) {
 
   bb.rpc.register(rpcContract, {
     async config() {
-      const { trigger, language, voice, engine } = await settings.get();
+      const { trigger, clearWord, stopWord, language, voice, engine } = await settings.get();
       const server = (engine ?? "supertonic").trim().toLowerCase() !== "browser";
       if (server) void tts.setup(); // installs in the background the first time; replies use the browser voice until it is ready
-      return { trigger: trigger ?? "davaj", language: (language ?? "sk").trim().toLowerCase(), voice: voice ?? "", server };
+      return { trigger: trigger ?? "davaj", clearWord: clearWord ?? "", stopWord: stopWord ?? "", language: (language ?? "sk").trim().toLowerCase(), voice: voice ?? "", server };
     },
     async speak({ text }) {
       const { language, supertonicVoice, speed } = await settings.get();

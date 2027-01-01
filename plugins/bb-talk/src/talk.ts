@@ -4,11 +4,11 @@ import { languages } from "./assets";
 import { capture } from "./microphone";
 import { ensure } from "./store";
 import { sentences, speaker } from "./speech";
-import { normalize, withoutTrigger } from "./trigger";
+import { commandIn, normalize, withoutTrigger } from "./trigger";
 import { acquire } from "./worker";
 
 export type Phase = "loading" | "listening" | "waiting" | "speaking";
-export type Config = { trigger: string; language: string; voice: string; server: boolean };
+export type Config = { trigger: string; clearWord: string; stopWord: string; language: string; voice: string; server: boolean };
 export type Poll = { seq: number; chunks: { itemId: string; delta: string }[]; running: boolean };
 export type Deps = {
   config: Config;
@@ -30,7 +30,8 @@ const LONG_SILENCE = 16000 * 540; // the recognizer stops at 10 minutes, so an e
 const POLL_EVERY = 350;
 
 export function talk(deps: Deps) {
-  const { trigger, language, voice } = deps.config;
+  const { trigger, clearWord, stopWord, language, voice } = deps.config;
+  const words = { send: trigger, clear: clearWord, stop: stopWord };
   if (!languages[language]) throw new Error(`Unknown language "${language}". Use a code like sk, cs or en.`);
   if (!normalize(trigger)) throw new Error("Set a send word in the plugin settings.");
 
@@ -69,9 +70,10 @@ export function talk(deps: Deps) {
     deps.done(message);
   }
 
-  function listen() {
+  /** `fresh` starts from an empty draft without asking the composer, whose text can still show what was just cleared. */
+  function listen(fresh = false) {
     if (dead) return;
-    base = deps.text();
+    base = fresh ? "" : deps.text();
     if (sent && base.trim() === sent.trim()) base = "";
     if (base && !/\s$/.test(base)) base += " ";
     heard = "";
@@ -87,7 +89,7 @@ export function talk(deps: Deps) {
     heard = text;
     deps.setText(base + text);
     clearTimeout(timer);
-    if (withoutTrigger(text, trigger) !== null) {
+    if (commandIn(text, words)) {
       timer = setTimeout(() => {
         sending = true;
         worker!.send({ type: "finish" });
@@ -97,6 +99,16 @@ export function talk(deps: Deps) {
 
   async function result(text: string) {
     if (cycling) return listen();
+    const command = sending ? commandIn(text, words) : null;
+    if (command === "clear") {
+      sent = "";
+      deps.setText("");
+      return listen(true);
+    }
+    if (command === "stop") {
+      deps.setText(base.trimEnd()); // leave the draft as it was before this dictation
+      return stop();
+    }
     const message = withoutTrigger(text, trigger);
     if (!sending || !message?.trim()) {
       // Only the send word, or nothing: keep what was in the draft before and carry on listening.

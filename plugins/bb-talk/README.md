@@ -4,7 +4,7 @@ Talk to a BB thread like a walkie-talkie.
 
 1. Click the microphone in the thread's composer. Talk mode is on.
 2. Dictate. Your words appear in the draft while you speak, recognised on your own device.
-3. Say the send word (default **davaj**) at the end. The text is sent to the thread.
+3. Say the send word (default **davaj**) at the end. The text is sent to the thread. Say **zmaž** instead to empty the input, or **koniec** to leave talk mode. All three words can be changed.
 4. The reply is read aloud sentence by sentence while it is written. When it ends, the microphone listens again.
 
 You can open other threads while talk mode is on: it keeps listening for the thread you started it in, which is marked with a microphone in the thread list. Open that thread to see the state or to stop it.
@@ -18,6 +18,8 @@ It uses BB's own look: the button sits with the other composer actions, and the 
 Settings → Plugins → BB Talk:
 
 - **Send word.** One or several words, any case or accent. It only counts at the end of what you said, and only after a short pause, so "davaj" inside a sentence is kept.
+- **Clear word.** Default **zmaž**. Say it at the end and the whole input is emptied, and you carry on dictating. Leave empty to turn it off.
+- **Stop word.** Default **koniec**. Say it at the end to leave talk mode; the input stays as it was before that dictation. Leave empty to turn it off.
 - **Speech language code.** `sk`, `cs`, `en`, and so on (75 languages). The model for it, about 35 MB, downloads the first time you start.
 - **Reading engine.** `supertonic` (default) or `browser`. See below.
 - **Supertonic voice.** A list: `F1` to `F5` (female) or `M1` to `M5` (male). Default `F3`.

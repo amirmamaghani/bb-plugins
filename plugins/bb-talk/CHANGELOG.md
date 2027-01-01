@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Spoken commands: a clear word (default zmaž) empties the input, a stop word (default koniec) leaves talk mode. Both are settings and can be turned off.
+
 ## 0.3.0
 
 - Talk mode goes on when you open another thread, so you can browse freely and keep talking to the thread. The thread is marked with a microphone in the thread list. Sending then goes through the server.

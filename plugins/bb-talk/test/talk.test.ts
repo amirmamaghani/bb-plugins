@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sentences, flatten } from "../src/speech.ts";
-import { normalize, withoutTrigger } from "../src/trigger.ts";
+import { commandIn, normalize, withoutTrigger } from "../src/trigger.ts";
 
 test("the send word ends the text, in any case, accent or punctuation", () => {
   assert.equal(withoutTrigger("oprav login, Davaj!", "davaj"), "oprav login");
@@ -26,4 +26,13 @@ test("markdown is read as plain words", () => {
   assert.equal(flatten("- [odkaz](https://x.sk) a `kód`"), "odkaz a kód");
   assert.equal(flatten("https://x.sk"), null);
   assert.equal(flatten("---"), null);
+});
+
+test("spoken commands end the text; an empty word turns a command off", () => {
+  const words = { send: "davaj", clear: "zmaž", stop: "koniec" };
+  assert.equal(commandIn("oprav login davaj", words), "send");
+  assert.equal(commandIn("nie to, Zmaž.", words), "clear");
+  assert.equal(commandIn("to je koniec", words), "stop");
+  assert.equal(commandIn("koniec sveta je ďaleko", words), null);
+  assert.equal(commandIn("zmaž", { ...words, clear: "" }), null);
 });
