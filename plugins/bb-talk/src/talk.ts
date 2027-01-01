@@ -133,7 +133,9 @@ export function talk(deps: Deps) {
       return listen("");
     }
     if (command === "undo") {
-      const kept = base + withoutLastSentence(fresh(withoutTrigger(text, undoWord) ?? ""));
+      // Nothing dictated since the last undo: take the sentence off the draft itself, so the word can be repeated.
+      const said = fresh(withoutTrigger(text, undoWord) ?? "");
+      const kept = said.trim() ? base + withoutLastSentence(said) : withoutLastSentence(base);
       write(kept);
       return listen(kept);
     }
