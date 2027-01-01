@@ -80,6 +80,7 @@ export function talk(deps: Deps) {
     sending = false;
     cycling = false;
     samples = 0;
+    mic?.resume();
     worker!.send({ type: "start", candidates: { [language]: languages[language] }, mode: "live", glossary: "" });
     set("listening");
   }

@@ -116,6 +116,8 @@ export function capture(
   })();
   return {
     ready,
+    /** Playing the reply can suspend the capture on a phone (audio routing, Bluetooth); this wakes it. */
+    resume: () => void context.resume().catch(() => {}),
     stop: () => {
       if (ended) return;
       node?.port.postMessage("stop");
