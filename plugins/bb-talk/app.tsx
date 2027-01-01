@@ -202,14 +202,20 @@ export default definePluginApp((app) => {
       const sync = () => {
         const now = store.session && store.session.phase !== "error" ? store.session : undefined;
         if (shown && shown !== now?.threadId) context.experimental_setThreadRowStatus?.(shown, null);
-        if (now) context.experimental_setThreadRowStatus?.(now.threadId, { icon: "Microphone", label: "Talk mode is on", tone: now.phase === "waiting" ? "running" : "default" });
+        if (now) context.experimental_setThreadRowStatus?.(now.threadId, { icon: "Waveform", label: "Talk mode is on", tone: now.phase === "waiting" ? "running" : "default" });
         shown = now?.threadId;
+        // The whole row gets a soft tint in bb's primary colour. Thread ids are plain letters and digits, so they are safe in a selector.
+        let tint = document.getElementById("bb-talk-row");
+        if (!shown || !/^[\w-]+$/.test(shown)) return void tint?.remove();
+        if (!tint) document.head.append((tint = Object.assign(document.createElement("style"), { id: "bb-talk-row" })));
+        tint.textContent = `[data-sidebar] a[href$="/threads/${shown}"] { background-color: color-mix(in oklab, var(--primary) 18%, transparent); }`;
       };
       listeners.add(sync);
       sync();
       return () => {
         listeners.delete(sync);
         if (shown) context.experimental_setThreadRowStatus?.(shown, null);
+        document.getElementById("bb-talk-row")?.remove();
       };
     },
   });
