@@ -7,10 +7,11 @@ type Session = { key: string; threadId: string; phase: Phase | "error"; percent?
 type Handle = ReturnType<typeof useComposer>;
 
 // One talk session at a time, shared by every composer in this tab.
-let session: Session | undefined;
-const listeners = new Set<() => void>();
+// The store sits on globalThis so the composer button and the thread-list marker share it even if bb loads this file more than once.
+const store = ((globalThis as { __bbTalk?: { session?: Session; listeners: Set<() => void> } }).__bbTalk ??= { listeners: new Set() });
+const listeners = store.listeners;
 const change = (next: Session | undefined) => {
-  session = next;
+  store.session = next;
   listeners.forEach((l) => l());
 };
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
@@ -95,7 +96,7 @@ function Button() {
   const ref = useRef<HTMLButtonElement>(null);
   const c = useComposer();
   const rpc = useRpc<typeof rpcContract>();
-  const current = useSyncExternalStore(subscribe, () => session);
+  const current = useSyncExternalStore(subscribe, () => store.session);
   const key = c.key;
   handles.set(key, c);
 
@@ -119,7 +120,7 @@ function Button() {
   const phase = mine?.phase ?? "off";
 
   async function start() {
-    session?.stop();
+    store.session?.stop();
     let controller: ReturnType<typeof talk> | undefined;
     const stop = () => controller?.stop();
     const skip = () => controller?.skip();
@@ -186,7 +187,7 @@ export default definePluginApp((app) => {
     mount(context) {
       let shown: string | undefined;
       const sync = () => {
-        const now = session && session.phase !== "error" ? session : undefined;
+        const now = store.session && store.session.phase !== "error" ? store.session : undefined;
         if (shown && shown !== now?.threadId) context.experimental_setThreadRowStatus?.(shown, null);
         if (now) context.experimental_setThreadRowStatus?.(now.threadId, { icon: "Microphone", label: "Talk mode is on", tone: now.phase === "waiting" ? "running" : "default" });
         shown = now?.threadId;
