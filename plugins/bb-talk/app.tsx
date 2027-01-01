@@ -24,7 +24,7 @@ const titles: Record<Session["phase"] | "off", string> = {
   loading: "Downloading the speech model",
   listening: "Listening. Say the send word to send. Click to stop.",
   waiting: "Waiting for the reply. Click to stop talking.",
-  speaking: "Reading the reply. Click to skip it.",
+  speaking: "Reading the reply. Click to stop talking.",
   error: "Talk stopped. Click to try again.",
 };
 
@@ -122,12 +122,18 @@ function Button() {
   async function start() {
     store.session?.stop();
     let controller: ReturnType<typeof talk> | undefined;
-    const stop = () => controller?.stop();
+    let cancelled = false; // stopped before talk mode had even started
+    const stop = () => {
+      cancelled = true;
+      if (controller) controller.stop();
+      else change(undefined);
+    };
     const skip = () => controller?.skip();
     offscreen = "";
     change({ key, threadId, phase: "loading", stop, skip });
     try {
       const config = await rpc.call("config", {});
+      if (cancelled) return;
       const handle = () => handles.get(key) ?? c;
       controller = talk({
         config,
@@ -152,7 +158,6 @@ function Button() {
 
   function click() {
     if (!mine || phase === "error") return void start();
-    if (phase === "speaking") return mine.skip();
     mine.stop();
   }
 

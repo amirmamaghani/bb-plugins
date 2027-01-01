@@ -130,6 +130,7 @@ export function talk(deps: Deps) {
 
   /** Reads the reply aloud as it streams in, then goes back to listening. */
   function follow(after: number) {
+    if (dead) return; // talk mode was switched off while the message was being sent
     const mine = ++round;
     let done = false;
     const say = speaker(language, voice, () => (done ? listen() : set("waiting")), () => set("speaking"), deps.config.server ? { audio, fetch: deps.speak } : undefined);

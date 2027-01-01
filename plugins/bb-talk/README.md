@@ -9,7 +9,7 @@ Talk to a BB thread like a walkie-talkie.
 
 You can open other threads while talk mode is on: it keeps listening for the thread you started it in, which is marked with a microphone in the thread list. Open that thread to see the state or to stop it.
 
-The microphone is ignored while the agent works or reads, so noise around you never interrupts it. Click the button while it reads to skip the rest and talk straight away, or click it at any other time to stop talking.
+The microphone is ignored while the agent works or reads, so noise around you never interrupts it. Click the button at any time to switch talk mode off: nothing is heard or read after that.
 
 It uses BB's own look: the button sits with the other composer actions, and the draft is the normal draft, so you can still fix it by hand.
 
