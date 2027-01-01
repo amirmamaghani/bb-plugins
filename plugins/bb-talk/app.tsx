@@ -26,6 +26,16 @@ const titles: Record<Session["phase"] | "off", string> = {
   error: "Talk stopped. Click to try again.",
 };
 
+// The visible turn, so it is always clear whose turn it is.
+const turn: Record<Session["phase"] | "off", string> = {
+  off: "",
+  loading: "Loading",
+  listening: "You talk",
+  waiting: "Agent is working",
+  speaking: "Agent talks",
+  error: "",
+};
+
 function Icon({ phase }: { phase: Session["phase"] | "off" }) {
   const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
   // Each state has its own shape: microphone (off), sound wave (listening), spinner (waiting), speaker (reading).
@@ -126,13 +136,16 @@ function Button() {
       title={label}
       aria-label={label}
       aria-pressed={!!mine && phase !== "error"}
-      className={`inline-flex size-9 items-center justify-center rounded-lg text-xs hover:bg-accent hover:text-foreground ${
-        mine && phase !== "error" ? "bg-accent text-foreground" : phase === "error" ? "text-destructive" : "text-muted-foreground"
-      }`}
+      className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs hover:bg-accent hover:text-foreground ${
+        phase === "off" || phase === "error" ? "w-9" : "px-2.5"
+      } ${mine && phase !== "error" ? "bg-accent text-foreground" : phase === "error" ? "text-destructive" : "text-muted-foreground"}`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={click}
     >
-      {phase === "loading" && mine?.percent !== undefined ? `${mine.percent}%` : <Icon phase={phase} />}
+      {phase === "loading" ? null : <Icon phase={phase} />}
+      {turn[phase] && (
+        <span>{phase === "loading" && mine?.percent !== undefined ? `${turn[phase]} ${mine.percent}%` : turn[phase]}</span>
+      )}
     </button>
   );
 }
