@@ -150,7 +150,8 @@ export function supertonic(dir: string) {
       const clean = text.trim().slice(0, 1500);
       if (!clean || !/^[A-Za-z0-9_-]{1,20}$/.test(voice) || !/^[a-z]{2,3}$/.test(lang)) return null;
       const w = worker ?? start();
-      await w.ready;
+      await Promise.race([w.ready, new Promise((_, no) => setTimeout(no, 90_000, new Error("The voice did not start.")))]).catch(() => w.proc.kill());
+      if (worker !== w) return null; // it did not start or has stopped; the next sentence starts a fresh one
       const id = ++counter;
       return new Promise<string>((ok, fail) => {
         const timer = setTimeout(() => (w.pending.delete(id), fail(new Error("Timed out."))), SPEAK_TIMEOUT);
