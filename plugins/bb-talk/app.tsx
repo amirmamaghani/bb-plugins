@@ -188,7 +188,7 @@ export default definePluginApp((app) => {
       const sync = () => {
         const now = session && session.phase !== "error" ? session : undefined;
         if (shown && shown !== now?.threadId) context.experimental_setThreadRowStatus?.(shown, null);
-        if (now) context.experimental_setThreadRowStatus?.(now.threadId, { icon: "Mic", label: "Talk mode is on", tone: now.phase === "waiting" ? "running" : "default" });
+        if (now) context.experimental_setThreadRowStatus?.(now.threadId, { icon: "Microphone", label: "Talk mode is on", tone: now.phase === "waiting" ? "running" : "default" });
         shown = now?.threadId;
       };
       listeners.add(sync);
